@@ -6,6 +6,7 @@ import {
 import { buildDayMap } from "@/lib/budget/day-map";
 import { CARRYOVER_NOTE_PREFIX } from "@/lib/budget/carryover";
 import {
+  allocationsSelect,
   billAmountStatus,
   categorySelect,
   chargeAmountDate,
@@ -139,7 +140,11 @@ export async function loadExpensesForMonth(
   const budget = await prepareMonthBudget(workspaceId, year, month);
   const expenses = await prisma.expenseEntry.findMany({
     where: { budgetId: budget.id },
-    include: { createdBy: creatorSelect, category: categorySelect },
+    include: {
+      createdBy: creatorSelect,
+      category: categorySelect,
+      allocations: allocationsSelect,
+    },
     orderBy: { spentOn: "desc" },
   });
   return { budgetId: budget.id, expenses };
@@ -153,7 +158,7 @@ export async function loadSavingsForMonth(
   const budget = await prepareMonthBudget(workspaceId, year, month);
   const savings = await prisma.savingsEntry.findMany({
     where: { budgetId: budget.id },
-    include: { createdBy: creatorSelect },
+    include: { createdBy: creatorSelect, allocations: allocationsSelect },
     orderBy: { savedOn: "desc" },
   });
   return { budgetId: budget.id, savings };
@@ -167,7 +172,11 @@ export async function loadChargesForMonth(
   const budget = await prepareMonthBudget(workspaceId, year, month);
   const charges = await prisma.chargeEntry.findMany({
     where: { budgetId: budget.id },
-    include: { createdBy: creatorSelect, category: categorySelect },
+    include: {
+      createdBy: creatorSelect,
+      category: categorySelect,
+      allocations: allocationsSelect,
+    },
     orderBy: { chargedOn: "desc" },
   });
   return { budgetId: budget.id, charges };

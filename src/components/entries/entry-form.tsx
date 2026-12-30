@@ -5,6 +5,7 @@ import type { EntryActionState, EntryKind } from "@/actions/entries";
 import { FormBanner } from "@/components/design/form-banner";
 import { Surface } from "@/components/design/surface";
 import { IncomeSourceField } from "@/components/funds/income-source-field";
+import { SplitField } from "@/components/funds/split-field";
 import { selectClass } from "@/components/funds/source-ui";
 import { useT } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
@@ -59,6 +60,7 @@ export function EntryForm({
   const [note, setNote] = useState(defaults?.note ?? "");
   const [categoryId, setCategoryId] = useState(defaults?.categoryId ?? "");
   const [round, setRound] = useState(0);
+  const [blocked, setBlocked] = useState(false);
 
   const [state, formAction, pending] = useActionState(
     async (prev: EntryActionState, formData: FormData) => {
@@ -85,6 +87,7 @@ export function EntryForm({
       // Manual submit keeps typed values when the server rejects the entry.
       onSubmit={(e) => {
         e.preventDefault();
+        if (blocked) return;
         const data = new FormData(e.currentTarget);
         startTransition(() => formAction(data));
       }}
@@ -163,6 +166,19 @@ export function EntryForm({
           disabled={pending}
         />
       ) : null}
+      {kind && kind !== "income" ? (
+        <SplitField
+          key={round}
+          amount={Number(amount) || 0}
+          date={date}
+          mode={kind === "savings" ? "save" : "spend"}
+          entryId={defaults?.entryId}
+          initial={defaults?.allocations}
+          disabled={pending}
+          onBlockedChange={setBlocked}
+          onAmountChange={(v) => setAmount(String(v))}
+        />
+      ) : null}
       <div className="space-y-1.5">
         <Label htmlFor={`${uid}-note`}>{t("money.note")}</Label>
         <Textarea
@@ -178,7 +194,7 @@ export function EntryForm({
         type="submit"
         size="lg"
         className="w-full sm:w-auto"
-        disabled={pending}
+        disabled={pending || blocked}
       >
         {pending ? t("common.loading") : submitLabel}
       </Button>
