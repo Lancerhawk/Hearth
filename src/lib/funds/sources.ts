@@ -11,7 +11,13 @@ import {
   toCents,
   type Movement,
 } from "@/lib/funds/ledger";
-import { loadLedger, outflowSlices } from "@/lib/funds/load-ledger";
+import { splitSavingsFlows } from "@/lib/funds/flows";
+import {
+  loadHoldingsLedger,
+  loadLedger,
+  outflowSlices,
+  type LedgerMovement,
+} from "@/lib/funds/load-ledger";
 import { toNumber, type MoneyInput } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 
@@ -26,6 +32,7 @@ export const listFundSources = cache(async function listFundSources(
       kind: true,
       holder: true,
       isArchived: true,
+      savingsOnly: true,
     },
     orderBy: [{ isArchived: "asc" }, { createdAt: "asc" }],
   });
@@ -42,7 +49,7 @@ export async function loadSourceBalances(
   includeEmpty = false,
 ) {
   const where = { budgetId };
-  const [sources, incomes, expenses, charges, savings, bills] =
+  const [sources, incomes, expenses, charges, savings, bills, transfers] =
     await Promise.all([
       listFundSources(workspaceId),
       prisma.incomeEntry.findMany({
@@ -59,11 +66,15 @@ export async function loadSourceBalances(
       }),
       prisma.savingsEntry.findMany({
         where,
-        select: { amount: true, savedOn: true, allocations: alloc },
+        select: { amount: true, savedOn: true, flow: true, allocations: alloc },
       }),
       prisma.billInstance.findMany({
         where: { budgetId, status: "PAID" },
         select: { amount: true, allocations: alloc },
+      }),
+      prisma.accountTransfer.findMany({
+        where,
+        select: { amount: true, movedOn: true, fromId: true, toId: true },
       }),
     ]);
 
@@ -77,21 +88,35 @@ export async function loadSourceBalances(
     }>,
   ) => rows.flatMap((r) => outflowSlices(r.amount, r.allocations));
 
+  const flows = splitSavingsFlows(savings.filter((s) => counted(s.savedOn)));
+
   return computeSourceBalances({
     sources,
     includeEmpty,
-    incomes: incomes
-      .filter((i) => counted(i.earnedOn))
-      .map((i) => ({
-        source: sourceKey(i.fundSourceId),
-        cents: toCents(toNumber(i.amount)),
-      })),
+    incomes: [
+      ...incomes
+        .filter((i) => counted(i.earnedOn))
+        .map((i) => ({
+          source: sourceKey(i.fundSourceId),
+          cents: toCents(toNumber(i.amount)),
+        })),
+      ...slices(flows.withdrawals),
+    ],
+    transfers: transfers
+      .filter((t) => counted(t.movedOn))
+      .flatMap((t) => {
+        const cents = toCents(toNumber(t.amount));
+        return [
+          { source: sourceKey(t.fromId), cents: -cents },
+          { source: sourceKey(t.toId), cents },
+        ];
+      }),
     spends: [
       ...slices(expenses.filter((e) => counted(e.spentOn))),
       ...slices(charges.filter((c) => counted(c.chargedOn))),
       ...slices(bills),
     ],
-    savings: slices(savings.filter((s) => counted(s.savedOn))),
+    savings: slices(flows.deposits),
   });
 }
 
@@ -103,29 +128,40 @@ export type FundsContext = {
   movements: Movement[];
   /** Movements of entries on this page, so edits can exclude themselves. */
   byRef: Record<string, Movement[]>;
+  /** Savings holdings ledger, loaded only on the savings page. */
+  holdings?: { movements: Movement[]; byRef: Record<string, Movement[]> };
 };
 
-export async function loadFundsContext(
-  workspace: { id: string; currency: string },
-  refs: string[] = [],
-): Promise<FundsContext> {
-  const today = toDateKey(new Date());
-  const [sources, ledger] = await Promise.all([
-    listFundSources(workspace.id),
-    loadLedger(workspace.id, prisma, today),
-  ]);
+function pack(ledger: LedgerMovement[], refs: string[]) {
   const wanted = new Set(refs);
   const byRef: Record<string, Movement[]> = {};
   for (const { ref, ...mv } of ledger) {
     if (wanted.has(ref)) (byRef[ref] ??= []).push(mv);
   }
   return {
-    currency: workspace.currency,
-    today,
-    sources,
     movements: compactMovements(
       ledger.map(({ source, date, cents }) => ({ source, date, cents })),
     ),
     byRef,
+  };
+}
+
+export async function loadFundsContext(
+  workspace: { id: string; currency: string },
+  refs: string[] = [],
+  opts: { holdings?: boolean } = {},
+): Promise<FundsContext> {
+  const today = toDateKey(new Date());
+  const [sources, ledger, holdings] = await Promise.all([
+    listFundSources(workspace.id),
+    loadLedger(workspace.id, prisma, today),
+    opts.holdings ? loadHoldingsLedger(workspace.id) : null,
+  ]);
+  return {
+    currency: workspace.currency,
+    today,
+    sources,
+    ...pack(ledger, refs),
+    ...(holdings ? { holdings: pack(holdings, refs) } : {}),
   };
 }

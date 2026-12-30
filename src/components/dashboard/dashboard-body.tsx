@@ -119,7 +119,12 @@ export async function DashboardBody({
       .map((s) => ({
         id: s.id,
         label: s.title,
-        kind: "Savings",
+        kind:
+          s.flow === "WITHDRAWAL"
+            ? tr("savingsFlow.fromSavings")
+            : s.flow === "OPENING"
+              ? tr("savingsFlow.tagOPENING")
+              : "Savings",
         amount: toNumber(s.amount),
         at: s.createdAt,
         by: actorLabel(s.createdBy),
@@ -184,6 +189,8 @@ export async function DashboardBody({
     sourceBalances,
     budget.incomes,
     [...budget.expenses, ...budget.charges, ...budget.billInstances],
+    budget.savings,
+    savingsTotal.rows,
   );
 
   return (
@@ -197,7 +204,7 @@ export async function DashboardBody({
         balances={sourceBalances}
         currency={currency}
         locale={locale}
-        fundsHref={`${base}/income?year=${year}&month=${month}`}
+        fundsHref={`${base}/accounts`}
       />
 
       <CounterStrip

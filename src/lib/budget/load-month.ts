@@ -57,7 +57,11 @@ const loadSummaryParts = cache(async function loadSummaryParts(
     incomes: incomes.map((i) => ({ amount: i.amount, on: i.earnedOn })),
     expenses: expenses.map((e) => ({ amount: e.amount, on: e.spentOn })),
     charges: charges.map((c) => ({ amount: c.amount, on: c.chargedOn })),
-    savings: savings.map((s) => ({ amount: s.amount, on: s.savedOn })),
+    savings: savings.map((s) => ({
+      amount: s.amount,
+      on: s.savedOn,
+      flow: s.flow,
+    })),
     bills,
     asOf: summaryAsOf(year, month),
   });
@@ -172,7 +176,11 @@ export async function loadSavingsForMonth(
   const budget = await prepareMonthBudget(workspaceId, year, month);
   const savings = await prisma.savingsEntry.findMany({
     where: { budgetId: budget.id },
-    include: { createdBy: creatorSelect, allocations: allocationsSelect },
+    include: {
+      createdBy: creatorSelect,
+      allocations: allocationsSelect,
+      savedIn: fundSourceSelect,
+    },
     orderBy: { savedOn: "desc" },
   });
   return { budgetId: budget.id, savings };
@@ -369,6 +377,7 @@ export async function loadUpcomingMoney(
     prisma.savingsEntry.findMany({
       where: {
         savedOn: { gte: startOfTomorrow },
+        flow: "DEPOSIT",
         budget: { workspaceId },
       },
       orderBy: { savedOn: "asc" },
@@ -488,6 +497,7 @@ export async function loadMonthBudget(
       })),
       savings: full.savings.map((s) => ({
         amount: s.amount,
+        flow: s.flow,
         on: s.savedOn,
       })),
       bills: full.billInstances,

@@ -5,7 +5,9 @@ import {
   type Movement,
   type Shortfall,
 } from "@/lib/funds/ledger";
+import { findHoldingShortfall, parseHoldingKey } from "@/lib/funds/holdings";
 import {
+  loadHoldingsLedger,
   loadLedger,
   type Db,
   type LedgerMovement,
@@ -20,6 +22,7 @@ export class FundsError extends Error {
   constructor(
     public key: string,
     public shortfall?: Shortfall,
+    public vars?: Record<string, string>,
   ) {
     super(key);
   }
@@ -47,7 +50,15 @@ function firstTouched(before: LedgerMovement[], after: LedgerMovement[]) {
   return first;
 }
 
-export type GuardContext = { db: Db; ledger: Movement[]; today: string };
+export type GuardContext = {
+  db: Db;
+  ledger: Movement[];
+  /** Savings holdings ledger; empty unless the write touches savings. */
+  holdings: LedgerMovement[];
+  today: string;
+};
+
+export type GuardMode = "spend" | "save" | "income" | "withdraw" | "transfer";
 
 /**
  * Run a money write atomically and roll it back if it would push any
@@ -56,11 +67,30 @@ export type GuardContext = { db: Db; ledger: Movement[]; today: string };
 export async function guardedWrite<T>(
   workspaceId: string,
   fn: (ctx: GuardContext) => Promise<T>,
+  withHoldings = false,
 ): Promise<T> {
   const today = toDateKey(new Date());
   return withLedgerLock(workspaceId, async (db) => {
     const before = await loadLedger(workspaceId, db, today);
-    const result = await fn({ db, ledger: before, today });
+    const holdings = withHoldings
+      ? await loadHoldingsLedger(workspaceId, db)
+      : [];
+    const result = await fn({ db, ledger: before, holdings, today });
+    if (withHoldings) {
+      const hit = findHoldingShortfall(
+        holdings,
+        await loadHoldingsLedger(workspaceId, db),
+        today,
+      );
+      if (hit) {
+        throw new FundsError("holding", {
+          source: hit.key,
+          date: today,
+          missing: hit.missing,
+          available: hit.available,
+        });
+      }
+    }
     const after = await loadLedger(workspaceId, db, today);
     const from = firstTouched(before, after);
     if (from) {
@@ -74,35 +104,49 @@ export async function guardedWrite<T>(
 /** Same as guardedWrite, returning a translated error instead of throwing. */
 export async function tryGuardedWrite<T>(
   workspace: { id: string; currency: string },
-  mode: "spend" | "save" | "income",
+  mode: GuardMode,
   fn: (ctx: GuardContext) => Promise<T>,
 ): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
   try {
-    return { ok: true, value: await guardedWrite(workspace.id, fn) };
+    const withHoldings = mode === "save" || mode === "withdraw";
+    return {
+      ok: true,
+      value: await guardedWrite(workspace.id, fn, withHoldings),
+    };
   } catch (err) {
     if (!(err instanceof FundsError)) throw err;
     const { t, locale } = await getServerT();
-    if (!err.shortfall) return { ok: false, error: t(err.key) };
+    if (!err.shortfall) return { ok: false, error: t(err.key, err.vars) };
 
     const s = err.shortfall;
-    const source = s.source
+    const holding = err.key === "holding" ? parseHoldingKey(s.source) : null;
+    const accountId = holding ? holding.account : s.source;
+    const source = accountId
       ? await prisma.fundSource.findUnique({
-          where: { id: s.source },
+          where: { id: accountId },
           select: { name: true },
         })
       : null;
     const money = (c: number) =>
       formatCurrency(fromCents(c), workspace.currency, locale);
-    const key =
-      mode === "income"
+    const key = holding
+      ? mode === "withdraw"
+        ? "savingsFlow.overWithdraw"
+        : "savingsFlow.inUse"
+      : mode === "income"
         ? "spendLimits.incomeInUse"
-        : mode === "save"
-          ? "spendLimits.shortSavings"
-          : "spendLimits.short";
+        : mode === "withdraw"
+          ? "transfers.inUse"
+          : mode === "save"
+            ? "spendLimits.shortSavings"
+            : "spendLimits.short";
+    const name = source?.name ?? t("fundSources.unassigned");
     return {
       ok: false,
       error: t(key, {
-        source: source?.name ?? t("fundSources.unassigned"),
+        source: holding
+          ? `${name} · ${t(`savingsTypes.${holding.type}`)}`
+          : name,
         available: money(s.available),
         missing: money(s.missing),
       }),

@@ -4,6 +4,10 @@ import { requireMembership } from "@/lib/budget/access";
 import { CARRYOVER_NOTE_PREFIX } from "@/lib/budget/carryover-key";
 import { revalidateMoneyPaths } from "@/lib/budget/revalidate-money";
 import { getServerT } from "@/lib/funds/server-i18n";
+import { toDateKey } from "@/lib/budget/calculations";
+import { checkpoints, fromCents } from "@/lib/funds/ledger";
+import { loadLedger } from "@/lib/funds/load-ledger";
+import { formatCurrency } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 import { fundSourceSchema, type FundSourceInput } from "@/lib/validators/funds";
 
@@ -33,13 +37,19 @@ export async function createFundSourceAction(
   const { t } = await getServerT();
   const parsed = fundSourceSchema.safeParse(input);
   if (!parsed.success) return { error: t("fundSources.invalid") };
-  const { name, kind, holder } = parsed.data;
+  const { name, kind, holder, savingsOnly } = parsed.data;
   if (await nameTaken(workspace.id, name)) {
     return { error: t("fundSources.duplicate") };
   }
   try {
     const row = await prisma.fundSource.create({
-      data: { workspaceId: workspace.id, name, kind, holder: holder || null },
+      data: {
+        workspaceId: workspace.id,
+        name,
+        kind,
+        holder: holder || null,
+        savingsOnly,
+      },
       select: { id: true },
     });
     revalidateMoneyPaths(workspaceSlug);
@@ -55,16 +65,28 @@ export async function updateFundSourceAction(
   input: FundSourceInput,
 ): Promise<FundSourceActionState> {
   const { workspace } = await requireMembership(workspaceSlug);
-  const { t } = await getServerT();
+  const { t, locale } = await getServerT();
   const parsed = fundSourceSchema.safeParse(input);
   if (!parsed.success) return { error: t("fundSources.invalid") };
-  const { name, kind, holder } = parsed.data;
+  const { name, kind, holder, savingsOnly } = parsed.data;
   if (await nameTaken(workspace.id, name, id)) {
     return { error: t("fundSources.duplicate") };
   }
+  if (savingsOnly) {
+    const today = toDateKey(new Date());
+    const points = checkpoints(await loadLedger(workspace.id), today, today);
+    const held = Math.max(0, ...points.map((p) => p.balances[id] ?? 0));
+    if (held > 0) {
+      return {
+        error: t("accounts.cannotSavingsOnly", {
+          amount: formatCurrency(fromCents(held), workspace.currency, locale),
+        }),
+      };
+    }
+  }
   const res = await prisma.fundSource.updateMany({
     where: { id, workspaceId: workspace.id },
-    data: { name, kind, holder: holder || null },
+    data: { name, kind, holder: holder || null, savingsOnly },
   });
   if (res.count === 0) return { error: t("fundSources.notFound") };
   revalidateMoneyPaths(workspaceSlug);
@@ -84,6 +106,9 @@ export async function removeFundSourceAction(
       _count: {
         select: {
           allocations: true,
+          savings: true,
+          transfersIn: true,
+          transfersOut: true,
           incomes: {
             where: {
               OR: [
@@ -98,7 +123,7 @@ export async function removeFundSourceAction(
   });
   if (!source) return { error: t("fundSources.notFound") };
 
-  if (source._count.allocations + source._count.incomes > 0) {
+  if (Object.values(source._count).some((n) => n > 0)) {
     await prisma.fundSource.update({
       where: { id },
       data: { isArchived: true },

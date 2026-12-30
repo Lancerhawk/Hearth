@@ -18,6 +18,11 @@ import { tryGuardedWrite } from "@/lib/funds/guard";
 import { resolveIncomeSource } from "@/lib/funds/resolve-source";
 import { getServerT } from "@/lib/funds/server-i18n";
 import { saveOutflow } from "@/lib/funds/save-outflow";
+import {
+  deleteSavings,
+  readSavingsTarget,
+  saveSavings,
+} from "@/lib/funds/save-savings";
 import { prisma } from "@/lib/prisma";
 import { moneyEntrySchema } from "@/lib/validators/entries";
 
@@ -96,6 +101,7 @@ async function maybeBudgetLow(
     })),
     savings: budget.savings.map((s) => ({
       amount: s.amount,
+      flow: s.flow,
       on: s.savedOn,
     })),
     bills: budget.billInstances,
@@ -264,9 +270,8 @@ export async function addSavingsAction(
     period.year,
     period.month,
   );
-  const limitError = await saveOutflow({
+  const limitError = await saveSavings({
     workspace,
-    kind: "savings",
     budgetId: budget.id,
     date: savedOn,
     data: parsed.data,
@@ -274,8 +279,15 @@ export async function addSavingsAction(
     target: { createdById: user.id },
   });
   if (limitError) return { error: limitError };
-  await maybeBudgetLow(workspace.id, workspaceSlug, budget.id);
+  const flow = readSavingsTarget(formData).data?.flow ?? "DEPOSIT";
+  if (flow === "DEPOSIT") {
+    await maybeBudgetLow(workspace.id, workspaceSlug, budget.id);
+  }
   revalidateMoneyPaths(workspaceSlug, "savings");
+  if (flow !== "DEPOSIT") {
+    const { t: tr } = await getServerT();
+    return { success: tr(`savingsFlow.done${flow}`) };
+  }
   return {
     success: await savedMessage(
       "system.savingsAdded",
@@ -456,14 +468,21 @@ export async function updateEntryAction(
     );
     if (!res.ok) return { error: res.error };
   } else if (type === "savings") {
-    const limitError = await saveOutflow({
+    const limitError = await saveSavings({
       workspace,
-      kind: "savings",
       budgetId: budget.id,
       date: onDate,
       data: parsed.data,
       formData,
-      target: { id },
+      target: {
+        id,
+        flow: (
+          await prisma.savingsEntry.findUniqueOrThrow({
+            where: { id },
+            select: { flow: true },
+          })
+        ).flow,
+      },
     });
     if (limitError) return { error: limitError };
   } else {
@@ -519,7 +538,15 @@ export async function deleteEntryAction(
     );
     if (!res.ok) return { error: res.error };
   }
-  if (type === "savings") await prisma.savingsEntry.delete({ where: { id } });
+  if (type === "savings") {
+    const row = await prisma.savingsEntry.findUnique({
+      where: { id },
+      select: { flow: true },
+    });
+    if (!row) return;
+    const error = await deleteSavings(workspace, id, row.flow);
+    if (error) return { error };
+  }
   if (type === "charge") await prisma.chargeEntry.delete({ where: { id } });
   const kind =
     type === "expense"

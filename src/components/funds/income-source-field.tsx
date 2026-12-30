@@ -22,7 +22,7 @@ export function IncomeSourceField({
   const funds = useFunds();
   const uid = useId();
   const options = (funds?.sources ?? []).filter(
-    (s) => !s.isArchived || s.id === initial,
+    (s) => (!s.isArchived && !s.savingsOnly) || s.id === initial,
   );
   const [value, setValue] = useState(
     initial ?? (options.length === 1 ? options[0].id : ""),
@@ -56,6 +56,7 @@ export function IncomeSourceField({
         </select>
         <FundSourceDialog
           workspaceSlug={funds.workspaceSlug}
+          purpose="everyday"
           onSaved={setValue}
           trigger={
             <Button

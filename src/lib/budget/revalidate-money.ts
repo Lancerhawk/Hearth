@@ -4,6 +4,7 @@ const moneyPages = [
   "dashboard",
   "month",
   "income",
+  "accounts",
   "expenses",
   "savings",
   "charges",

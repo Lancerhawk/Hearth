@@ -17,4 +17,26 @@ export type NotificationType =
   | "MEMBER_JOINED"
   | "BUDGET_LOW"
   | "GENERIC";
-export type FundSourceKind = "CASH" | "BANK" | "WALLET" | "OTHER";
+export type FundSourceKind =
+  | "CASH"
+  | "BANK"
+  | "WALLET"
+  | "OTHER"
+  | "FIXED_DEPOSIT"
+  | "RECURRING_DEPOSIT"
+  | "STOCKS"
+  | "MUTUAL_FUND"
+  | "PROVIDENT_FUND"
+  | "GOLD";
+
+export type SavingsType =
+  | "REGULAR"
+  | "FIXED_DEPOSIT"
+  | "RECURRING_DEPOSIT"
+  | "STOCKS"
+  | "MUTUAL_FUND"
+  | "PROVIDENT_FUND"
+  | "GOLD"
+  | "OTHER";
+
+export type SavingsFlow = "DEPOSIT" | "WITHDRAWAL" | "OPENING";

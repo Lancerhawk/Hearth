@@ -3,14 +3,23 @@ import { toDateKey } from "@/lib/budget/calculations";
 import { actorLabel } from "@/lib/budget/iso-date";
 import { creatorSelect } from "@/lib/budget/month-selects";
 import { summaryAsOf } from "@/lib/budget/period";
-import { toNumber } from "@/lib/money";
+import { savingsDelta } from "@/lib/funds/flows";
+import { summarizeHoldings, type Holding } from "@/lib/funds/holdings";
+import { fromCents, sourceKey, toCents } from "@/lib/funds/ledger";
+import type { FundSourceKind, SavingsFlow, SavingsType } from "@/types/prisma";
 import { prisma } from "@/lib/prisma";
 
 export type SavingsTotalRow = {
   id: string;
   title: string;
+  /** Signed: negative for withdrawals. */
   amount: number;
   on: Date;
+  flow: SavingsFlow;
+  type: SavingsType;
+  account: string;
+  accountName: string;
+  accountKind: FundSourceKind | null;
   year: number;
   month: number;
   by: string;
@@ -22,6 +31,9 @@ export type SavingsTotal = {
   broughtForward: number;
   thisMonth: number;
   rows: SavingsTotalRow[];
+  holdings: Array<
+    Holding & { accountName: string; accountKind: FundSourceKind | null }
+  >;
 };
 
 /** Cumulative savings through the viewed month (committed rows only). */
@@ -39,6 +51,7 @@ export const loadSavingsTotal = cache(async function loadSavingsTotal(
     },
     include: {
       createdBy: creatorSelect,
+      savedIn: { select: { name: true, kind: true } },
       budget: { select: { year: true, month: true } },
     },
     orderBy: [{ savedOn: "desc" }, { createdAt: "desc" }],
@@ -52,8 +65,13 @@ export const loadSavingsTotal = cache(async function loadSavingsTotal(
     .map((e) => ({
       id: e.id,
       title: e.title,
-      amount: toNumber(e.amount),
+      amount: savingsDelta(e),
       on: e.savedOn,
+      flow: e.flow,
+      type: e.savingsType,
+      account: sourceKey(e.savedInId),
+      accountName: e.savedIn?.name ?? "",
+      accountKind: e.savedIn?.kind ?? null,
       year: e.budget.year,
       month: e.budget.month,
       by: actorLabel(e.createdBy),
@@ -62,14 +80,21 @@ export const loadSavingsTotal = cache(async function loadSavingsTotal(
   let broughtForward = 0;
   let thisMonth = 0;
   for (const row of rows) {
-    if (row.year === year && row.month === month) thisMonth += row.amount;
-    else broughtForward += row.amount;
+    if (row.year === year && row.month === month) {
+      thisMonth += toCents(row.amount);
+    } else broughtForward += toCents(row.amount);
   }
 
+  const names = new Map(rows.map((r) => [r.account, r]));
   return {
-    total: broughtForward + thisMonth,
-    broughtForward,
-    thisMonth,
+    total: fromCents(broughtForward + thisMonth),
+    broughtForward: fromCents(broughtForward),
+    thisMonth: fromCents(thisMonth),
     rows,
+    holdings: summarizeHoldings(rows).map((h) => ({
+      ...h,
+      accountName: names.get(h.account)?.accountName ?? "",
+      accountKind: names.get(h.account)?.accountKind ?? null,
+    })),
   };
 });

@@ -37,6 +37,7 @@ export function SplitField({
   disabled,
   onBlockedChange,
   onAmountChange,
+  onSourcesChange,
 }: {
   amount: number;
   date: string;
@@ -46,6 +47,8 @@ export function SplitField({
   disabled?: boolean;
   onBlockedChange?: (blocked: boolean) => void;
   onAmountChange?: (amount: number) => void;
+  /** Comma-joined ids of the accounts currently paying. */
+  onSourcesChange?: (ids: string) => void;
 }) {
   const funds = useFunds();
   const { t, locale } = useLocale();
@@ -80,7 +83,10 @@ export function SplitField({
   const options = [
     ...(funds?.sources ?? [])
       .filter(
-        (s) => !s.isArchived || (available[s.id] ?? 0) > 0 || kept.has(s.id),
+        (s) =>
+          (!s.isArchived && !s.savingsOnly) ||
+          (available[s.id] ?? 0) > 0 ||
+          kept.has(s.id),
       )
       .map((s) => s.id),
     ...((available[""] ?? 0) > 0 || kept.has("") ? [""] : []),
@@ -98,6 +104,11 @@ export function SplitField({
   useEffect(() => {
     onBlockedChange?.(blocked);
   }, [blocked, onBlockedChange]);
+
+  const sourceIds = (rows ? rows.map((r) => r.source) : [single]).join(",");
+  useEffect(() => {
+    onSourcesChange?.(sourceIds);
+  }, [sourceIds, onSourcesChange]);
 
   if (!funds) return null;
 

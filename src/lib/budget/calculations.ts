@@ -1,4 +1,6 @@
+import { splitSavingsFlows } from "@/lib/funds/flows";
 import { toNumber, type MoneyInput } from "@/lib/money";
+import type { SavingsFlow } from "@/types/prisma";
 
 export type MoneyRow = { amount: MoneyInput };
 export type DatedMoneyRow = MoneyRow & { on: Date };
@@ -49,15 +51,17 @@ export function calculateBudgetSummary(input: {
   incomes: DatedMoneyRow[];
   expenses: DatedMoneyRow[];
   charges: DatedMoneyRow[];
-  savings: DatedMoneyRow[];
+  savings: Array<DatedMoneyRow & { flow?: SavingsFlow }>;
   bills: BillRow[];
   asOf?: Date | null;
 }) {
   const asOf = input.asOf ?? null;
-  const incomes = splitByAsOf(input.incomes, asOf);
+  // Money withdrawn from savings returns to available funds.
+  const flows = splitSavingsFlows(input.savings);
+  const incomes = splitByAsOf([...input.incomes, ...flows.withdrawals], asOf);
   const expenses = splitByAsOf(input.expenses, asOf);
   const charges = splitByAsOf(input.charges, asOf);
-  const savings = splitByAsOf(input.savings, asOf);
+  const savings = splitByAsOf(flows.deposits, asOf);
 
   const totalIncome = sumAmounts(incomes.committed);
   const upcomingInflow = sumAmounts(incomes.upcoming);
