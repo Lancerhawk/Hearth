@@ -7,7 +7,11 @@ import {
 import { MonthPicker } from "@/components/budget/month-picker";
 import { MoneyList } from "@/components/design/money-list";
 import { PageHeader } from "@/components/design/page-header";
-import { EntryForm } from "@/components/entries/entry-form";
+import {
+  SavingsForm,
+  type SavingsPreset,
+} from "@/components/savings/savings-form";
+import { SAVINGS_FLOWS, SAVINGS_TYPES } from "@/lib/funds/kinds";
 import { EntryRowActions } from "@/components/entries/entry-row-actions";
 import { SavingsSummary } from "@/components/savings/savings-summary";
 import { FundsProvider } from "@/components/funds/funds-provider";
@@ -30,7 +34,13 @@ export default async function SavingsPage({
   searchParams,
 }: {
   params: Promise<{ workspaceSlug: string }>;
-  searchParams: Promise<{ year?: string; month?: string }>;
+  searchParams: Promise<{
+    year?: string;
+    month?: string;
+    in?: string;
+    flow?: string;
+    type?: string;
+  }>;
 }) {
   const { workspaceSlug } = await params;
   const sp = await searchParams;
@@ -43,14 +53,28 @@ export default async function SavingsPage({
   const funds = await loadFundsContext(
     workspace,
     savings.map((r) => r.id),
+    { holdings: true },
   );
-  const paidFrom = (rows: (typeof savings)[number]["allocations"]) => {
-    const text = describeAllocations(rows, {
-      currency: workspace.currency,
-      locale,
-      unassigned: tr("fundSources.unassigned"),
-    });
-    return text ? ` · ${text}` : "";
+  const preset: SavingsPreset = {
+    flow: SAVINGS_FLOWS.find((f) => f === sp.flow),
+    account: sp.in,
+    type: SAVINGS_TYPES.find((k) => k === sp.type),
+  };
+  const route = (row: (typeof savings)[number]) => {
+    const where = `${row.savedIn?.name ?? tr("fundSources.unassigned")} (${tr(`savingsTypes.${row.savingsType}`)})`;
+    const other =
+      describeAllocations(row.allocations, {
+        currency: workspace.currency,
+        locale,
+        unassigned: tr("fundSources.unassigned"),
+      }) || tr("fundSources.unassigned");
+    if (row.flow === "OPENING") {
+      return `${tr("savingsFlow.tagOPENING")} · ${where}`;
+    }
+    if (row.flow === "WITHDRAWAL") {
+      return `${tr("savingsFlow.tagWITHDRAWAL")} · ${where} → ${other}`;
+    }
+    return `${other} → ${where}`;
   };
   const savingsTotal = await loadSavingsTotal(workspace.id, year, month);
   const action = addSavingsAction.bind(null, workspaceSlug, year, month);
@@ -77,11 +101,10 @@ export default async function SavingsPage({
           locale={locale}
         />
 
-        <EntryForm
-          kind="savings"
+        <SavingsForm
+          key={`${sp.flow}|${sp.in}|${sp.type}`}
           action={action}
-          defaultDate={toIsoDate()}
-          submitLabel={tr("money.addSavings")}
+          preset={preset}
         />
 
         <MoneyList
@@ -91,17 +114,21 @@ export default async function SavingsPage({
           items={savings.map((row) => ({
             id: row.id,
             title: row.title,
-            meta: `${toIsoDate(row.savedOn)}${isUpcomingDate(row.savedOn) ? ` · ${upcomingTag}` : ""}${paidFrom(row.allocations)} · added by ${actorLabel(row.createdBy)}`,
-            amount: formatCurrency(row.amount, workspace.currency, locale),
+            meta: `${toIsoDate(row.savedOn)}${isUpcomingDate(row.savedOn) ? ` · ${upcomingTag}` : ""} · ${route(row)} · added by ${actorLabel(row.createdBy)}`,
+            amount: `${row.flow === "WITHDRAWAL" ? "−" : "+"}${formatCurrency(row.amount, workspace.currency, locale)}`,
             action: (
               <EntryRowActions
                 type="savings"
-                defaults={{
+                defaults={{ date: toIsoDate(row.savedOn) }}
+                savings={{
+                  entryId: row.id,
+                  flow: row.flow,
                   title: row.title,
                   amount: String(toNumber(row.amount)),
                   date: toIsoDate(row.savedOn),
                   note: row.note ?? "",
-                  entryId: row.id,
+                  account: row.savedInId ?? "",
+                  type: row.savingsType,
                   allocations: toAllocations(row.amount, row.allocations),
                 }}
                 updateAction={updateEntryAction.bind(
@@ -112,7 +139,7 @@ export default async function SavingsPage({
                 )}
                 onDelete={async () => {
                   "use server";
-                  await deleteEntryAction(workspaceSlug, "savings", row.id);
+                  return deleteEntryAction(workspaceSlug, "savings", row.id);
                 }}
               />
             ),
