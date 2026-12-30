@@ -1,6 +1,8 @@
+import { fundsHi } from "@/i18n/dictionaries/funds.hi";
 import type { Dictionary } from "@/i18n/dictionaries/types";
 
 export const hi: Dictionary = {
+  ...fundsHi,
   common: {
     appName: "Hearth",
     loading: "लोड हो रहा है…",

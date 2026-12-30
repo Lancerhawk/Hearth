@@ -17,6 +17,7 @@ import {
 import { withPerfLog } from "@/lib/budget/perf-log";
 import { monthName, nextPeriod, summaryAsOf } from "@/lib/budget/period";
 import { prepareMonthBudget } from "@/lib/budget/prepare-month";
+import { loadSavingsTotal } from "@/lib/budget/savings-total";
 import { toNumber } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 
@@ -100,15 +101,17 @@ export async function loadMonthSummary(
   month: number,
 ) {
   const budget = await prepareMonthBudget(workspaceId, year, month);
-  const [summary, source] = await Promise.all([
+  const [summary, source, savingsTotal] = await Promise.all([
     loadSummaryParts(budget.id, year, month),
     loadCounterSource(budget.id),
+    loadSavingsTotal(workspaceId, year, month),
   ]);
   return {
     budgetId: budget.id,
     year: budget.year,
     month: budget.month,
     summary,
+    savingsTotal,
     ...source,
   };
 }
@@ -256,12 +259,14 @@ export async function loadDashboardMonth(
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  const [summary, source, upcoming, nextMonthFunds] = await Promise.all([
-    loadSummaryParts(budget.id, year, month),
-    loadCounterSource(budget.id),
-    loadUpcomingMoney(workspaceId, today, 10),
-    loadNextMonthFundsPreview(workspaceId, year, month),
-  ]);
+  const [summary, source, upcoming, nextMonthFunds, savingsTotal] =
+    await Promise.all([
+      loadSummaryParts(budget.id, year, month),
+      loadCounterSource(budget.id),
+      loadUpcomingMoney(workspaceId, today, 10),
+      loadNextMonthFundsPreview(workspaceId, year, month),
+      loadSavingsTotal(workspaceId, year, month),
+    ]);
 
   return {
     budget: {
@@ -275,6 +280,7 @@ export async function loadDashboardMonth(
       billInstances: source.billInstances,
     },
     summary,
+    savingsTotal,
     upcoming,
     nextMonthFunds,
   };

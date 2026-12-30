@@ -38,7 +38,7 @@ export async function DashboardBody({
   const dict = await getDictionary(locale);
   const tr = (path: string, vars?: Record<string, string | number>) =>
     t(dict, path, vars);
-  const { budget, summary, upcoming, nextMonthFunds } =
+  const { budget, summary, upcoming, nextMonthFunds, savingsTotal } =
     await loadDashboardMonth(workspaceId, year, month);
   const base = `/app/${workspaceSlug}`;
   const inLabel = moneyInLabel(workspaceKind);
@@ -141,6 +141,7 @@ export async function DashboardBody({
       charges: budget.charges,
       savings: budget.savings,
       billInstances: budget.billInstances,
+      savingsHistory: savingsTotal.rows,
     }),
   );
 
@@ -191,6 +192,7 @@ export async function DashboardBody({
         currency={currency}
         income={summary.totalIncome}
         spent={summary.totalSpent}
+        savings={savingsTotal.total}
         remaining={summary.remaining}
         entryCount={summary.monthEntryCount}
         pendingBills={summary.pendingBillsCount}
