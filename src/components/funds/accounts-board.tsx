@@ -210,7 +210,7 @@ export function AccountsBoard({
                       {a.kind && !a.isArchived ? (
                         <div className="mt-auto">
                           <Link
-                            href={`/app/${workspaceSlug}/savings?in=${a.id}`}
+                            href={`/app/${workspaceSlug}/savings?in=${a.id}#savings-form`}
                             className={buttonVariants({
                               variant: "outline",
                               size: "sm",
