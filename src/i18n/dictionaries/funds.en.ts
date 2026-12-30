@@ -156,6 +156,8 @@ export const fundsEn = {
     saveHere: "Save here",
   },
   transfers: {
+    netIn: "+{amount} moved in from other accounts",
+    netOut: "−{amount} moved to other accounts",
     action: "Move money",
     title: "Move money between accounts",
     description:

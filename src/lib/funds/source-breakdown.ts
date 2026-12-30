@@ -94,7 +94,7 @@ export function withSourceBreakdown(
   ): CounterBreakdownGroup => ({
     id: b.id || "unassigned",
     label: b.holder ? `${b.name} · ${b.holder}` : b.name,
-    source: { kind: b.kind, left: b.left },
+    source: { kind: b.kind, left: b.left, moved: b.moved },
     total: fromCents(rows.reduce((acc, r) => acc + toCents(r.amount), 0)),
     rows,
   });
@@ -107,7 +107,7 @@ export function withSourceBreakdown(
           rows.filter((r) => (sourceOf.get(r.id) ?? "") === b.id),
         ),
       )
-      .filter((g) => g.rows.length > 0);
+      .filter((g) => g.rows.length > 0 || g.source?.moved);
 
   const spentSlices = breakdowns.spent.rows.flatMap((r) => {
     const allocs = allocOf.get(r.id) ?? [];

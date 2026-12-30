@@ -155,6 +155,8 @@ export const fundsHi: FundsDictionary = {
     saveHere: "यहाँ बचत करें",
   },
   transfers: {
+    netIn: "+{amount} दूसरे खातों से आया",
+    netOut: "−{amount} दूसरे खातों में गया",
     action: "पैसे ट्रांसफ़र करें",
     title: "खातों के बीच पैसे ट्रांसफ़र करें",
     description: "जैसे बैंक से नकद निकालना। आपकी कुल रकम वही रहती है।",

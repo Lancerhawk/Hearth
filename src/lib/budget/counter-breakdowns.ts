@@ -54,7 +54,7 @@ export type CounterBreakdownGroup = {
   /** "YYYY-MM" for month groups, formatted on the client. */
   period?: string;
   /** Set when the group is a fund source. */
-  source?: { kind: FundSourceKind | null; left?: number };
+  source?: { kind: FundSourceKind | null; left?: number; moved?: number };
   total: number;
   rows: CounterBreakdownRow[];
 };

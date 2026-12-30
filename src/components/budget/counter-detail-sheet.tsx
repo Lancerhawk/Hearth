@@ -241,12 +241,22 @@ function BreakdownGroup({
               {t("fundsHero.leftOf", { amount: money(group.source.left) })}
             </span>
           ) : null}
+          {group.source?.moved && group.rows.every((r) => r.sign > 0) ? (
+            <span className="block text-xs text-hearth-ink/55 tabular-money">
+              {t(
+                group.source.moved > 0 ? "transfers.netIn" : "transfers.netOut",
+                {
+                  amount: money(Math.abs(group.source.moved)),
+                },
+              )}
+            </span>
+          ) : null}
         </span>
         <span className="shrink-0 font-heading text-base tabular-money text-hearth-ink">
           {money(group.total)}
         </span>
       </summary>
-      <ul className="space-y-3 border-t border-border/60 px-4 py-3">
+      <ul className="space-y-3 border-t border-border/60 px-4 py-3 empty:hidden">
         {group.rows.map((row) => (
           <BreakdownRow key={`${row.kind}-${row.id}`} row={row} money={money} />
         ))}
