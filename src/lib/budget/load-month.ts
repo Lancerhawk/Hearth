@@ -20,6 +20,7 @@ import { withPerfLog } from "@/lib/budget/perf-log";
 import { monthName, nextPeriod, summaryAsOf } from "@/lib/budget/period";
 import { prepareMonthBudget } from "@/lib/budget/prepare-month";
 import { loadSavingsTotal } from "@/lib/budget/savings-total";
+import { loadSourceBalances } from "@/lib/funds/sources";
 import { toNumber } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 
@@ -73,22 +74,33 @@ async function loadCounterSource(budgetId: string) {
       }),
       prisma.expenseEntry.findMany({
         where: { budgetId },
-        include: { createdBy: creatorSelect, category: categorySelect },
+        include: {
+          createdBy: creatorSelect,
+          category: categorySelect,
+          allocations: allocationsSelect,
+        },
         orderBy: { spentOn: "desc" },
       }),
       prisma.chargeEntry.findMany({
         where: { budgetId },
-        include: { createdBy: creatorSelect, category: categorySelect },
+        include: {
+          createdBy: creatorSelect,
+          category: categorySelect,
+          allocations: allocationsSelect,
+        },
         orderBy: { chargedOn: "desc" },
       }),
       prisma.savingsEntry.findMany({
         where: { budgetId },
-        include: { createdBy: creatorSelect },
+        include: { createdBy: creatorSelect, allocations: allocationsSelect },
         orderBy: { savedOn: "desc" },
       }),
       prisma.billInstance.findMany({
         where: { budgetId },
-        include: { recurringBill: { select: { name: true } } },
+        include: {
+          recurringBill: { select: { name: true } },
+          allocations: allocationsSelect,
+        },
         orderBy: { dueDate: "asc" },
       }),
     ]);
@@ -103,10 +115,11 @@ export async function loadMonthSummary(
   month: number,
 ) {
   const budget = await prepareMonthBudget(workspaceId, year, month);
-  const [summary, source, savingsTotal] = await Promise.all([
+  const [summary, source, savingsTotal, sourceBalances] = await Promise.all([
     loadSummaryParts(budget.id, year, month),
     loadCounterSource(budget.id),
     loadSavingsTotal(workspaceId, year, month),
+    loadSourceBalances(workspaceId, budget.id, year, month),
   ]);
   return {
     budgetId: budget.id,
@@ -114,6 +127,7 @@ export async function loadMonthSummary(
     month: budget.month,
     summary,
     savingsTotal,
+    sourceBalances,
     ...source,
   };
 }
@@ -269,14 +283,21 @@ export async function loadDashboardMonth(
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  const [summary, source, upcoming, nextMonthFunds, savingsTotal] =
-    await Promise.all([
-      loadSummaryParts(budget.id, year, month),
-      loadCounterSource(budget.id),
-      loadUpcomingMoney(workspaceId, today, 10),
-      loadNextMonthFundsPreview(workspaceId, year, month),
-      loadSavingsTotal(workspaceId, year, month),
-    ]);
+  const [
+    summary,
+    source,
+    upcoming,
+    nextMonthFunds,
+    savingsTotal,
+    sourceBalances,
+  ] = await Promise.all([
+    loadSummaryParts(budget.id, year, month),
+    loadCounterSource(budget.id),
+    loadUpcomingMoney(workspaceId, today, 10),
+    loadNextMonthFundsPreview(workspaceId, year, month),
+    loadSavingsTotal(workspaceId, year, month),
+    loadSourceBalances(workspaceId, budget.id, year, month),
+  ]);
 
   return {
     budget: {
@@ -291,6 +312,7 @@ export async function loadDashboardMonth(
     },
     summary,
     savingsTotal,
+    sourceBalances,
     upcoming,
     nextMonthFunds,
   };
