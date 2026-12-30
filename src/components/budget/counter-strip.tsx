@@ -14,6 +14,7 @@ export function CounterStrip({
   currency,
   income,
   spent,
+  savings,
   remaining,
   entryCount,
   pendingBills,
@@ -27,6 +28,8 @@ export function CounterStrip({
   currency: string;
   income: number;
   spent: number;
+  /** Cumulative savings across all months. */
+  savings?: number;
   remaining: number;
   entryCount: number;
   pendingBills: number;
@@ -51,6 +54,7 @@ export function CounterStrip({
     key: CounterKey;
     label: string;
     value: string;
+    hint?: string;
     tone: "default" | "ember" | "moss";
   }> = [
     {
@@ -65,6 +69,17 @@ export function CounterStrip({
       value: formatCurrency(spent, currency, locale),
       tone: "default",
     },
+    ...(savings != null
+      ? [
+          {
+            key: "savings" as const,
+            label: t("savingsSummary.tile"),
+            value: formatCurrency(savings, currency, locale),
+            hint: t("savingsSummary.tileHint"),
+            tone: "moss" as const,
+          },
+        ]
+      : []),
     ...(showRemaining
       ? [
           {
@@ -127,6 +142,7 @@ export function CounterStrip({
             key={item.key}
             label={item.label}
             value={item.value}
+            hint={item.hint}
             tone={item.tone}
             expanded={interactive && openKey === item.key}
             onClick={interactive ? () => setOpenKey(item.key) : undefined}
