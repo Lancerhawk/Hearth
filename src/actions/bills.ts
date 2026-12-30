@@ -6,6 +6,7 @@ import { ensureMonthlyBudget } from "@/lib/budget/period";
 import { revalidateMoneyPaths } from "@/lib/budget/revalidate-money";
 import { getDictionary, t } from "@/i18n/get-dictionary";
 import { getLocale } from "@/i18n/get-locale";
+import { setBillAmount, setBillStatus } from "@/lib/funds/pay-bill";
 import { billAlertSourceKeys } from "@/lib/notifications/source-key";
 import { prisma } from "@/lib/prisma";
 import { recurringBillSchema } from "@/lib/validators/entries";
@@ -59,16 +60,19 @@ export async function setBillStatusAction(
   workspaceSlug: string,
   instanceId: string,
   status: "PENDING" | "PAID" | "SKIPPED",
-) {
+  allocations?: string,
+): Promise<BillActionState> {
   const { workspace } = await requireMembership(workspaceSlug);
-  const instance = await prisma.billInstance.update({
-    where: { id: instanceId, budget: { workspaceId: workspace.id } },
-    data: {
-      status,
-      paidAt: status === "PAID" ? new Date() : null,
-    },
-    include: { recurringBill: true },
-  });
+  if (!["PENDING", "PAID", "SKIPPED"].includes(status)) {
+    return { error: "Invalid status." };
+  }
+  const res = await setBillStatus(
+    workspace,
+    instanceId,
+    status,
+    allocations ?? null,
+  );
+  if (!res.ok) return { error: res.error };
 
   if (status === "PAID" || status === "SKIPPED") {
     await prisma.notification.updateMany({
@@ -79,7 +83,7 @@ export async function setBillStatusAction(
           { sourceKey: { in: [...billAlertSourceKeys(instanceId)] } },
           {
             type: { in: ["BILL_DUE_SOON", "BILL_OVERDUE"] },
-            title: { contains: instance.recurringBill.name },
+            title: { contains: res.value },
           },
         ],
       },
@@ -89,6 +93,7 @@ export async function setBillStatusAction(
 
   revalidateMoneyPaths(workspaceSlug, "bill");
   revalidatePath(`/app/${workspaceSlug}`, "layout");
+  return {};
 }
 
 export async function toggleRecurringBillAction(
@@ -149,23 +154,18 @@ export async function updateBillInstanceAction(
   formData: FormData,
 ): Promise<BillActionState> {
   const { workspace } = await requireMembership(workspaceSlug);
-  const amount = Number(formData.get("amount"));
-  if (!Number.isFinite(amount) || amount <= 0) {
+  const amount = Math.round(Number(formData.get("amount")) * 100) / 100;
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 9_999_999_999) {
     return { error: "Enter a valid amount." };
   }
 
-  const instance = await prisma.billInstance.findFirst({
-    where: {
-      id: instanceId,
-      budget: { workspaceId: workspace.id },
-    },
-  });
-  if (!instance) return { error: "Bill not found." };
-
-  await prisma.billInstance.update({
-    where: { id: instanceId },
-    data: { amount },
-  });
+  const res = await setBillAmount(
+    workspace,
+    instanceId,
+    amount,
+    formData.get("allocations"),
+  );
+  if (!res.ok) return { error: res.error };
 
   revalidateMoneyPaths(workspaceSlug, "bill");
   const dict = await getDictionary(await getLocale());
