@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
 import type { EntryActionState, EntryKind } from "@/actions/entries";
 import {
   EntryForm,
   type EntryFormDefaults,
 } from "@/components/entries/entry-form";
+import { useT } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
-import { PendingSubmitButton } from "@/components/ui/pending-submit-button";
 import {
   Dialog,
   DialogContent,
@@ -34,17 +35,11 @@ export function EntryRowActions({
     prev: EntryActionState,
     formData: FormData,
   ) => Promise<EntryActionState>;
-  onDelete: () => Promise<void>;
+  onDelete: () => Promise<EntryActionState | void>;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
-  const label =
-    type === "expense"
-      ? "expense"
-      : type === "income"
-        ? "income"
-        : type === "savings"
-          ? "savings"
-          : "charge";
+  const [deleting, start] = useTransition();
 
   return (
     <div className="flex items-center gap-1">
@@ -52,32 +47,45 @@ export function EntryRowActions({
         <DialogTrigger
           render={<Button type="button" size="sm" variant="ghost" />}
         >
-          Edit
+          {t("common.edit")}
         </DialogTrigger>
-        <DialogContent className="sm:max-w-lg" showCloseButton>
+        <DialogContent
+          className="max-h-[90dvh] overflow-y-auto sm:max-w-lg"
+          showCloseButton
+        >
           <DialogHeader>
-            <DialogTitle>Edit {label}</DialogTitle>
+            <DialogTitle>{t(`entryActions.edit_${type}`)}</DialogTitle>
           </DialogHeader>
           {open ? (
             <EntryForm
               key="edit-entry"
+              kind={type}
               action={updateAction}
               categories={categories}
               defaultDate={defaults.date}
               defaults={defaults}
               showCategory={showCategory}
-              submitLabel="Save changes"
+              submitLabel={t("entryActions.saveChanges")}
               bare
               onSuccess={() => setOpen(false)}
             />
           ) : null}
         </DialogContent>
       </Dialog>
-      <form action={onDelete}>
-        <PendingSubmitButton size="sm" variant="ghost" pendingLabel="Deleting…">
-          Delete
-        </PendingSubmitButton>
-      </form>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        disabled={deleting}
+        onClick={() =>
+          start(async () => {
+            const res = await onDelete();
+            if (res?.error) toast.error(res.error);
+          })
+        }
+      >
+        {deleting ? t("entryActions.deleting") : t("common.delete")}
+      </Button>
     </div>
   );
 }

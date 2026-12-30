@@ -89,9 +89,9 @@ export function calculateBudgetSummary(input: {
     sumAmounts(savings.upcoming) +
     sumAmounts(pendingUpcoming);
 
-  const totalSpent =
-    totalExpenses + totalCharges + totalSavings + totalPaidBills;
-  const remaining = totalIncome - totalSpent;
+  // Savings leave the available pot but are not spending.
+  const totalSpent = totalExpenses + totalCharges + totalPaidBills;
+  const remaining = totalIncome - totalSpent - totalSavings;
   const projectedRemaining =
     remaining + upcomingInflow - pendingBillsTotal - upcomingOutflow;
   const monthEntryCount =

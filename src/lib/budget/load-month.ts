@@ -6,17 +6,21 @@ import {
 import { buildDayMap } from "@/lib/budget/day-map";
 import { CARRYOVER_NOTE_PREFIX } from "@/lib/budget/carryover";
 import {
+  allocationsSelect,
   billAmountStatus,
   categorySelect,
   chargeAmountDate,
   creatorSelect,
   expenseAmountDate,
+  fundSourceSelect,
   incomeAmountDate,
   savingsAmountDate,
 } from "@/lib/budget/month-selects";
 import { withPerfLog } from "@/lib/budget/perf-log";
 import { monthName, nextPeriod, summaryAsOf } from "@/lib/budget/period";
 import { prepareMonthBudget } from "@/lib/budget/prepare-month";
+import { loadSavingsTotal } from "@/lib/budget/savings-total";
+import { loadSourceBalances } from "@/lib/funds/sources";
 import { toNumber } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 
@@ -70,22 +74,33 @@ async function loadCounterSource(budgetId: string) {
       }),
       prisma.expenseEntry.findMany({
         where: { budgetId },
-        include: { createdBy: creatorSelect, category: categorySelect },
+        include: {
+          createdBy: creatorSelect,
+          category: categorySelect,
+          allocations: allocationsSelect,
+        },
         orderBy: { spentOn: "desc" },
       }),
       prisma.chargeEntry.findMany({
         where: { budgetId },
-        include: { createdBy: creatorSelect, category: categorySelect },
+        include: {
+          createdBy: creatorSelect,
+          category: categorySelect,
+          allocations: allocationsSelect,
+        },
         orderBy: { chargedOn: "desc" },
       }),
       prisma.savingsEntry.findMany({
         where: { budgetId },
-        include: { createdBy: creatorSelect },
+        include: { createdBy: creatorSelect, allocations: allocationsSelect },
         orderBy: { savedOn: "desc" },
       }),
       prisma.billInstance.findMany({
         where: { budgetId },
-        include: { recurringBill: { select: { name: true } } },
+        include: {
+          recurringBill: { select: { name: true } },
+          allocations: allocationsSelect,
+        },
         orderBy: { dueDate: "asc" },
       }),
     ]);
@@ -100,15 +115,19 @@ export async function loadMonthSummary(
   month: number,
 ) {
   const budget = await prepareMonthBudget(workspaceId, year, month);
-  const [summary, source] = await Promise.all([
+  const [summary, source, savingsTotal, sourceBalances] = await Promise.all([
     loadSummaryParts(budget.id, year, month),
     loadCounterSource(budget.id),
+    loadSavingsTotal(workspaceId, year, month),
+    loadSourceBalances(workspaceId, budget.id, year, month),
   ]);
   return {
     budgetId: budget.id,
     year: budget.year,
     month: budget.month,
     summary,
+    savingsTotal,
+    sourceBalances,
     ...source,
   };
 }
@@ -121,7 +140,7 @@ export async function loadIncomesForMonth(
   const budget = await prepareMonthBudget(workspaceId, year, month);
   const incomes = await prisma.incomeEntry.findMany({
     where: { budgetId: budget.id },
-    include: { createdBy: creatorSelect },
+    include: { createdBy: creatorSelect, fundSource: fundSourceSelect },
     orderBy: { earnedOn: "desc" },
   });
   return { budgetId: budget.id, incomes };
@@ -135,7 +154,11 @@ export async function loadExpensesForMonth(
   const budget = await prepareMonthBudget(workspaceId, year, month);
   const expenses = await prisma.expenseEntry.findMany({
     where: { budgetId: budget.id },
-    include: { createdBy: creatorSelect, category: categorySelect },
+    include: {
+      createdBy: creatorSelect,
+      category: categorySelect,
+      allocations: allocationsSelect,
+    },
     orderBy: { spentOn: "desc" },
   });
   return { budgetId: budget.id, expenses };
@@ -149,7 +172,7 @@ export async function loadSavingsForMonth(
   const budget = await prepareMonthBudget(workspaceId, year, month);
   const savings = await prisma.savingsEntry.findMany({
     where: { budgetId: budget.id },
-    include: { createdBy: creatorSelect },
+    include: { createdBy: creatorSelect, allocations: allocationsSelect },
     orderBy: { savedOn: "desc" },
   });
   return { budgetId: budget.id, savings };
@@ -163,7 +186,11 @@ export async function loadChargesForMonth(
   const budget = await prepareMonthBudget(workspaceId, year, month);
   const charges = await prisma.chargeEntry.findMany({
     where: { budgetId: budget.id },
-    include: { createdBy: creatorSelect, category: categorySelect },
+    include: {
+      createdBy: creatorSelect,
+      category: categorySelect,
+      allocations: allocationsSelect,
+    },
     orderBy: { chargedOn: "desc" },
   });
   return { budgetId: budget.id, charges };
@@ -177,7 +204,7 @@ export async function loadBillsForMonth(
   const budget = await prepareMonthBudget(workspaceId, year, month);
   const billInstances = await prisma.billInstance.findMany({
     where: { budgetId: budget.id },
-    include: { recurringBill: true },
+    include: { recurringBill: true, allocations: allocationsSelect },
     orderBy: { dueDate: "asc" },
   });
   return { budgetId: budget.id, billInstances };
@@ -256,11 +283,20 @@ export async function loadDashboardMonth(
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  const [summary, source, upcoming, nextMonthFunds] = await Promise.all([
+  const [
+    summary,
+    source,
+    upcoming,
+    nextMonthFunds,
+    savingsTotal,
+    sourceBalances,
+  ] = await Promise.all([
     loadSummaryParts(budget.id, year, month),
     loadCounterSource(budget.id),
     loadUpcomingMoney(workspaceId, today, 10),
     loadNextMonthFundsPreview(workspaceId, year, month),
+    loadSavingsTotal(workspaceId, year, month),
+    loadSourceBalances(workspaceId, budget.id, year, month),
   ]);
 
   return {
@@ -275,6 +311,8 @@ export async function loadDashboardMonth(
       billInstances: source.billInstances,
     },
     summary,
+    savingsTotal,
+    sourceBalances,
     upcoming,
     nextMonthFunds,
   };
@@ -429,7 +467,7 @@ export async function loadMonthBudget(
           orderBy: { savedOn: "desc" },
         },
         billInstances: {
-          include: { recurringBill: true },
+          include: { recurringBill: true, allocations: allocationsSelect },
           orderBy: { dueDate: "asc" },
         },
       },

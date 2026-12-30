@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CounterStrip } from "@/components/budget/counter-strip";
 import { AfterUpcoming } from "@/components/dashboard/after-upcoming";
 import { NextMonthFunds } from "@/components/dashboard/next-month-funds";
+import { RemainingHero } from "@/components/dashboard/remaining-hero";
 import { TopSpendPanel } from "@/components/dashboard/top-spend-panel";
 import { SectionTitle } from "@/components/design/section-title";
 import { Surface } from "@/components/design/surface";
@@ -14,6 +15,8 @@ import { mapCounterBreakdownInput } from "@/lib/budget/map-counter-input";
 import { currentPeriod, summaryAsOf } from "@/lib/budget/period";
 import { getDictionary, t } from "@/i18n/get-dictionary";
 import { getLocale } from "@/i18n/get-locale";
+import { isCarryover } from "@/lib/budget/carryover-key";
+import { withSourceBreakdown } from "@/lib/funds/source-breakdown";
 import { formatCurrency, toNumber } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import type { WorkspaceKind } from "@/types/prisma";
@@ -38,8 +41,14 @@ export async function DashboardBody({
   const dict = await getDictionary(locale);
   const tr = (path: string, vars?: Record<string, string | number>) =>
     t(dict, path, vars);
-  const { budget, summary, upcoming, nextMonthFunds } =
-    await loadDashboardMonth(workspaceId, year, month);
+  const {
+    budget,
+    summary,
+    upcoming,
+    nextMonthFunds,
+    savingsTotal,
+    sourceBalances,
+  } = await loadDashboardMonth(workspaceId, year, month);
   const base = `/app/${workspaceSlug}`;
   const inLabel = moneyInLabel(workspaceKind);
   const fundsLabel =
@@ -86,7 +95,7 @@ export async function DashboardBody({
         by: actorLabel(e.createdBy),
       })),
     ...budget.incomes
-      .filter((e) => isCommitted(e.earnedOn))
+      .filter((e) => isCommitted(e.earnedOn) && !isCarryover(e.note))
       .map((e) => ({
         id: e.id,
         label: e.title,
@@ -132,65 +141,70 @@ export async function DashboardBody({
     return kind;
   }
 
-  const breakdowns = buildCounterBreakdowns(
-    mapCounterBreakdownInput({
-      moneyInLabel: inLabel,
-      asOf,
-      incomes: budget.incomes,
-      expenses: budget.expenses,
-      charges: budget.charges,
-      savings: budget.savings,
-      billInstances: budget.billInstances,
+  const money = (v: number) => formatCurrency(v, currency, locale);
+  const caption = [
+    tr("dashboard.ofFunds", {
+      amount: money(summary.totalIncome),
+      label: fundsLower,
     }),
+    tr("dashboard.spentSoFar", { pct: progress }),
+    summary.totalSavings > 0 && summary.totalIncome > 0
+      ? tr("savingsSummary.savedSoFar", {
+          pct: Math.round((summary.totalSavings / summary.totalIncome) * 100),
+        })
+      : null,
+    summary.upcomingInflow > 0
+      ? tr("dashboard.expectedFunds", {
+          amount: money(summary.upcomingInflow),
+          label: fundsLower,
+        })
+      : null,
+    summary.upcomingOutflow > 0
+      ? tr("dashboard.upcomingSpend", {
+          amount: money(summary.upcomingOutflow),
+        })
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const breakdowns = withSourceBreakdown(
+    buildCounterBreakdowns(
+      mapCounterBreakdownInput({
+        moneyInLabel: inLabel,
+        asOf,
+        incomes: budget.incomes,
+        expenses: budget.expenses,
+        charges: budget.charges,
+        savings: budget.savings,
+        billInstances: budget.billInstances,
+        savingsHistory: savingsTotal.rows,
+      }),
+    ),
+    sourceBalances,
+    budget.incomes,
+    [...budget.expenses, ...budget.charges, ...budget.billInstances],
   );
 
   return (
     <div className="flex flex-col gap-8">
-      <Surface tone="emphasis" padding="lg">
-        <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-hearth-moss">
-          {tr("dashboard.remainingAvailable")}
-        </p>
-        <p className="mt-2 font-heading text-5xl tracking-tight text-hearth-ink tabular-money md:text-6xl">
-          {formatCurrency(summary.remaining, currency, locale)}
-        </p>
-        <p className="mt-3 text-sm leading-relaxed text-hearth-ink/60">
-          {tr("dashboard.ofFunds", {
-            amount: formatCurrency(summary.totalIncome, currency, locale),
-            label: fundsLower,
-          })}{" "}
-          · {tr("dashboard.spentSoFar", { pct: progress })}
-          {summary.upcomingInflow > 0
-            ? ` · ${tr("dashboard.expectedFunds", {
-                amount: formatCurrency(
-                  summary.upcomingInflow,
-                  currency,
-                  locale,
-                ),
-                label: fundsLower,
-              })}`
-            : ""}
-          {summary.upcomingOutflow > 0
-            ? ` · ${tr("dashboard.upcomingSpend", {
-                amount: formatCurrency(
-                  summary.upcomingOutflow,
-                  currency,
-                  locale,
-                ),
-              })}`
-            : ""}
-        </p>
-        <div className="mt-5 h-2 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--hearth-moss)_12%,white)]">
-          <div
-            className="h-full rounded-full bg-hearth-moss transition-all"
-            style={{ width: `${progress}%` }}
-          />
-        </div>
-      </Surface>
+      <RemainingHero
+        remaining={summary.remaining}
+        income={summary.totalIncome}
+        spent={summary.totalSpent}
+        saved={summary.totalSavings}
+        caption={caption}
+        balances={sourceBalances}
+        currency={currency}
+        locale={locale}
+        fundsHref={`${base}/income?year=${year}&month=${month}`}
+      />
 
       <CounterStrip
         currency={currency}
         income={summary.totalIncome}
         spent={summary.totalSpent}
+        savings={savingsTotal.total}
         remaining={summary.remaining}
         entryCount={summary.monthEntryCount}
         pendingBills={summary.pendingBillsCount}

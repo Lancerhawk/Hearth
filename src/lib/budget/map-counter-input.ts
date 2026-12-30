@@ -44,10 +44,27 @@ export function mapCounterBreakdownInput(input: {
     dueDate: Date;
     recurringBill: { name: string };
   }>;
+  savingsHistory?: Array<{
+    id: string;
+    title: string;
+    amount: number;
+    on: Date;
+    year: number;
+    month: number;
+    by: string;
+  }>;
 }): CounterBreakdownInput {
   return {
     moneyInLabel: input.moneyInLabel,
     asOf: input.asOf,
+    savingsHistory: input.savingsHistory?.map((s) => ({
+      id: s.id,
+      title: s.title,
+      amount: s.amount,
+      on: s.on,
+      by: s.by,
+      period: `${s.year}-${String(s.month).padStart(2, "0")}`,
+    })),
     incomes: input.incomes.map((i) => ({
       id: i.id,
       title: i.title,

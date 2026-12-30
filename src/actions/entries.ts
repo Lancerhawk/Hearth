@@ -13,6 +13,11 @@ import { getDictionary, t } from "@/i18n/get-dictionary";
 import { getLocale } from "@/i18n/get-locale";
 import { createNotification } from "@/lib/notifications/create";
 import { calculateBudgetSummary } from "@/lib/budget/calculations";
+import { isCarryover } from "@/lib/budget/carryover-key";
+import { tryGuardedWrite } from "@/lib/funds/guard";
+import { resolveIncomeSource } from "@/lib/funds/resolve-source";
+import { getServerT } from "@/lib/funds/server-i18n";
+import { saveOutflow } from "@/lib/funds/save-outflow";
 import { prisma } from "@/lib/prisma";
 import { moneyEntrySchema } from "@/lib/validators/entries";
 
@@ -23,8 +28,11 @@ export type EntryActionState = {
 };
 
 function parseDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const d = new Date(`${value}T12:00:00`);
-  return Number.isNaN(d.getTime()) ? null : d;
+  if (Number.isNaN(d.getTime())) return null;
+  const year = d.getFullYear();
+  return year < 2000 || year > 2100 ? null : d;
 }
 
 function monthLabel(year: number, month: number, locale: Locale) {
@@ -142,17 +150,16 @@ export async function addExpenseAction(
     period.year,
     period.month,
   );
-  await prisma.expenseEntry.create({
-    data: {
-      title: parsed.data.title,
-      amount: parsed.data.amount,
-      spentOn,
-      note: parsed.data.note || null,
-      categoryId: parsed.data.categoryId || null,
-      budgetId: budget.id,
-      createdById: user.id,
-    },
+  const limitError = await saveOutflow({
+    workspace,
+    kind: "expense",
+    budgetId: budget.id,
+    date: spentOn,
+    data: parsed.data,
+    formData,
+    target: { createdById: user.id },
   });
+  if (limitError) return { error: limitError };
   await maybeBudgetLow(workspace.id, workspaceSlug, budget.id);
   revalidateMoneyPaths(workspaceSlug, "expense");
   return {
@@ -194,8 +201,21 @@ export async function addIncomeAction(
     period.year,
     period.month,
   );
+  const source = await resolveIncomeSource(
+    workspace.id,
+    formData.get("fundSourceId"),
+  );
+  if ("error" in source) {
+    const { t: tr } = await getServerT();
+    return { error: tr(source.error) };
+  }
+  if (isCarryover(parsed.data.note)) {
+    const { t: tr } = await getServerT();
+    return { error: tr("spendLimits.invalidNote") };
+  }
   await prisma.incomeEntry.create({
     data: {
+      fundSourceId: source.id,
       title: parsed.data.title,
       amount: parsed.data.amount,
       earnedOn,
@@ -244,16 +264,16 @@ export async function addSavingsAction(
     period.year,
     period.month,
   );
-  await prisma.savingsEntry.create({
-    data: {
-      title: parsed.data.title,
-      amount: parsed.data.amount,
-      savedOn,
-      note: parsed.data.note || null,
-      budgetId: budget.id,
-      createdById: user.id,
-    },
+  const limitError = await saveOutflow({
+    workspace,
+    kind: "savings",
+    budgetId: budget.id,
+    date: savedOn,
+    data: parsed.data,
+    formData,
+    target: { createdById: user.id },
   });
+  if (limitError) return { error: limitError };
   await maybeBudgetLow(workspace.id, workspaceSlug, budget.id);
   revalidateMoneyPaths(workspaceSlug, "savings");
   return {
@@ -296,17 +316,16 @@ export async function addChargeAction(
     period.year,
     period.month,
   );
-  await prisma.chargeEntry.create({
-    data: {
-      title: parsed.data.title,
-      amount: parsed.data.amount,
-      chargedOn,
-      note: parsed.data.note || null,
-      categoryId: parsed.data.categoryId || null,
-      budgetId: budget.id,
-      createdById: user.id,
-    },
+  const limitError = await saveOutflow({
+    workspace,
+    kind: "charge",
+    budgetId: budget.id,
+    date: chargedOn,
+    data: parsed.data,
+    formData,
+    target: { createdById: user.id },
   });
+  if (limitError) return { error: limitError };
   await maybeBudgetLow(workspace.id, workspaceSlug, budget.id);
   revalidateMoneyPaths(workspaceSlug, "charge");
   return {
@@ -394,51 +413,70 @@ export async function updateEntryAction(
   );
 
   if (type === "expense") {
-    await prisma.expenseEntry.update({
-      where: { id },
-      data: {
-        title: parsed.data.title,
-        amount: parsed.data.amount,
-        spentOn: onDate,
-        note: parsed.data.note || null,
-        categoryId: parsed.data.categoryId || null,
-        budgetId: budget.id,
-      },
+    const limitError = await saveOutflow({
+      workspace,
+      kind: "expense",
+      budgetId: budget.id,
+      date: onDate,
+      data: parsed.data,
+      formData,
+      target: { id },
     });
+    if (limitError) return { error: limitError };
   } else if (type === "income") {
-    await prisma.incomeEntry.update({
+    const { t: tr } = await getServerT();
+    const existing = await prisma.incomeEntry.findUniqueOrThrow({
       where: { id },
-      data: {
-        title: parsed.data.title,
-        amount: parsed.data.amount,
-        earnedOn: onDate,
-        note: parsed.data.note || null,
-        budgetId: budget.id,
-      },
+      select: { note: true, fundSourceId: true },
     });
+    if (isCarryover(existing.note)) {
+      return { error: tr("fundSources.carryoverLocked") };
+    }
+    const source = await resolveIncomeSource(
+      workspace.id,
+      formData.get("fundSourceId"),
+      existing.fundSourceId,
+    );
+    if ("error" in source) return { error: tr(source.error) };
+    if (isCarryover(parsed.data.note)) {
+      return { error: tr("spendLimits.invalidNote") };
+    }
+    const res = await tryGuardedWrite(workspace, "income", ({ db }) =>
+      db.incomeEntry.update({
+        where: { id },
+        data: {
+          fundSourceId: source.id,
+          title: parsed.data.title,
+          amount: parsed.data.amount,
+          earnedOn: onDate,
+          note: parsed.data.note || null,
+          budgetId: budget.id,
+        },
+      }),
+    );
+    if (!res.ok) return { error: res.error };
   } else if (type === "savings") {
-    await prisma.savingsEntry.update({
-      where: { id },
-      data: {
-        title: parsed.data.title,
-        amount: parsed.data.amount,
-        savedOn: onDate,
-        note: parsed.data.note || null,
-        budgetId: budget.id,
-      },
+    const limitError = await saveOutflow({
+      workspace,
+      kind: "savings",
+      budgetId: budget.id,
+      date: onDate,
+      data: parsed.data,
+      formData,
+      target: { id },
     });
+    if (limitError) return { error: limitError };
   } else {
-    await prisma.chargeEntry.update({
-      where: { id },
-      data: {
-        title: parsed.data.title,
-        amount: parsed.data.amount,
-        chargedOn: onDate,
-        note: parsed.data.note || null,
-        categoryId: parsed.data.categoryId || null,
-        budgetId: budget.id,
-      },
+    const limitError = await saveOutflow({
+      workspace,
+      kind: "charge",
+      budgetId: budget.id,
+      date: onDate,
+      data: parsed.data,
+      formData,
+      target: { id },
     });
+    if (limitError) return { error: limitError };
   }
 
   if (type !== "income") {
@@ -461,13 +499,26 @@ export async function deleteEntryAction(
   workspaceSlug: string,
   type: EntryKind,
   id: string,
-) {
+): Promise<EntryActionState | void> {
   const { workspace } = await requireMembership(workspaceSlug);
   const budgetId = await assertEntryInWorkspace(type, id, workspace.id);
   if (!budgetId) return;
 
   if (type === "expense") await prisma.expenseEntry.delete({ where: { id } });
-  if (type === "income") await prisma.incomeEntry.delete({ where: { id } });
+  if (type === "income") {
+    const existing = await prisma.incomeEntry.findUnique({
+      where: { id },
+      select: { note: true },
+    });
+    if (isCarryover(existing?.note)) {
+      const { t: tr } = await getServerT();
+      return { error: tr("fundSources.carryoverLocked") };
+    }
+    const res = await tryGuardedWrite(workspace, "income", ({ db }) =>
+      db.incomeEntry.delete({ where: { id } }),
+    );
+    if (!res.ok) return { error: res.error };
+  }
   if (type === "savings") await prisma.savingsEntry.delete({ where: { id } });
   if (type === "charge") await prisma.chargeEntry.delete({ where: { id } });
   const kind =

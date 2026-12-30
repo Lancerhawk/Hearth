@@ -9,6 +9,9 @@ import { MoneyList } from "@/components/design/money-list";
 import { PageHeader } from "@/components/design/page-header";
 import { EntryForm } from "@/components/entries/entry-form";
 import { EntryRowActions } from "@/components/entries/entry-row-actions";
+import { FundsProvider } from "@/components/funds/funds-provider";
+import { describeAllocations, toAllocations } from "@/lib/funds/describe";
+import { loadFundsContext } from "@/lib/funds/sources";
 import { requireMembership } from "@/lib/budget/access";
 import { isUpcomingDate } from "@/lib/budget/calculations";
 import { actorLabel, toIsoDate } from "@/lib/budget/iso-date";
@@ -36,6 +39,18 @@ export default async function ChargesPage({
   const { workspace } = await requireMembership(workspaceSlug);
   const { year, month } = parsePeriod(sp.year, sp.month);
   const { charges } = await loadChargesForMonth(workspace.id, year, month);
+  const funds = await loadFundsContext(
+    workspace,
+    charges.map((r) => r.id),
+  );
+  const paidFrom = (rows: (typeof charges)[number]["allocations"]) => {
+    const text = describeAllocations(rows, {
+      currency: workspace.currency,
+      locale,
+      unassigned: tr("fundSources.unassigned"),
+    });
+    return text ? ` · ${text}` : "";
+  };
   const categories = await prisma.category.findMany({
     where: { workspaceId: workspace.id, type: { in: ["CHARGE", "EXPENSE"] } },
     orderBy: { name: "asc" },
@@ -45,61 +60,66 @@ export default async function ChargesPage({
   const upcomingTag = tr("money.upcomingTag");
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-8">
-      <PageHeader
-        title={tr("money.chargesTitle")}
-        description={tr("money.chargesDescription")}
-        trailing={
-          <MonthPicker
-            basePath={`/app/${workspaceSlug}/charges`}
-            year={year}
-            month={month}
-          />
-        }
-      />
-
-      <EntryForm
-        action={action}
-        categories={categoryOptions}
-        defaultDate={toIsoDate()}
-        showCategory
-        submitLabel={tr("money.addCharge")}
-      />
-
-      <MoneyList
-        emptyTitle={tr("money.noCharges")}
-        emptyDescription={tr("money.noChargesBody")}
-        items={charges.map((row) => ({
-          id: row.id,
-          title: row.title,
-          meta: `${toIsoDate(row.chargedOn)}${row.category ? ` · ${row.category.name}` : ""}${isUpcomingDate(row.chargedOn) ? ` · ${upcomingTag}` : ""} · added by ${actorLabel(row.createdBy)}`,
-          amount: formatCurrency(row.amount, workspace.currency, locale),
-          action: (
-            <EntryRowActions
-              type="charge"
-              showCategory
-              categories={categoryOptions}
-              defaults={{
-                title: row.title,
-                amount: String(toNumber(row.amount)),
-                date: toIsoDate(row.chargedOn),
-                note: row.note ?? "",
-                categoryId: row.categoryId ?? "",
-              }}
-              updateAction={updateEntryAction.bind(
-                null,
-                workspaceSlug,
-                "charge",
-                row.id,
-              )}
-              onDelete={async () => {
-                "use server";
-                await deleteEntryAction(workspaceSlug, "charge", row.id);
-              }}
+    <FundsProvider workspaceSlug={workspaceSlug} value={funds}>
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-8">
+        <PageHeader
+          title={tr("money.chargesTitle")}
+          description={tr("money.chargesDescription")}
+          trailing={
+            <MonthPicker
+              basePath={`/app/${workspaceSlug}/charges`}
+              year={year}
+              month={month}
             />
-          ),
-        }))}
-      />
-    </div>
+          }
+        />
+
+        <EntryForm
+          kind="charge"
+          action={action}
+          categories={categoryOptions}
+          defaultDate={toIsoDate()}
+          showCategory
+          submitLabel={tr("money.addCharge")}
+        />
+
+        <MoneyList
+          emptyTitle={tr("money.noCharges")}
+          emptyDescription={tr("money.noChargesBody")}
+          items={charges.map((row) => ({
+            id: row.id,
+            title: row.title,
+            meta: `${toIsoDate(row.chargedOn)}${row.category ? ` · ${row.category.name}` : ""}${isUpcomingDate(row.chargedOn) ? ` · ${upcomingTag}` : ""}${paidFrom(row.allocations)} · added by ${actorLabel(row.createdBy)}`,
+            amount: formatCurrency(row.amount, workspace.currency, locale),
+            action: (
+              <EntryRowActions
+                type="charge"
+                showCategory
+                categories={categoryOptions}
+                defaults={{
+                  title: row.title,
+                  amount: String(toNumber(row.amount)),
+                  date: toIsoDate(row.chargedOn),
+                  note: row.note ?? "",
+                  entryId: row.id,
+                  allocations: toAllocations(row.amount, row.allocations),
+                  categoryId: row.categoryId ?? "",
+                }}
+                updateAction={updateEntryAction.bind(
+                  null,
+                  workspaceSlug,
+                  "charge",
+                  row.id,
+                )}
+                onDelete={async () => {
+                  "use server";
+                  await deleteEntryAction(workspaceSlug, "charge", row.id);
+                }}
+              />
+            ),
+          }))}
+        />
+      </div>
+    </FundsProvider>
   );
 }

@@ -1,7 +1,9 @@
+import type { FundsDictionary } from "@/i18n/dictionaries/funds.en";
+
 /** Nested string leaves; values may include `{name}` style placeholders. */
 export type DictNode = { [key: string]: string | DictNode };
 
-export type Dictionary = {
+export type Dictionary = FundsDictionary & {
   common: {
     appName: string;
     loading: string;

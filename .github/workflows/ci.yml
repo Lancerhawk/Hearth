@@ -35,7 +35,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Prettier · Lint · Typecheck
-        run: pnpm format:check && pnpm lint && pnpm typecheck
+        run: pnpm format:check && pnpm lint && pnpm typecheck && pnpm test
 
   build:
     name: Build

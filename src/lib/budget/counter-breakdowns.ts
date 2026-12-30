@@ -1,9 +1,12 @@
 import { toDateKey } from "@/lib/budget/calculations";
+import type { SourceBalance } from "@/lib/funds/balances";
 import { toNumber, type MoneyInput } from "@/lib/money";
+import type { FundSourceKind } from "@/types/prisma";
 
 export type CounterKey =
   | "funds"
   | "spent"
+  | "savings"
   | "remaining"
   | "expectedFunds"
   | "upcomingSpend"
@@ -33,8 +36,25 @@ export type CounterBreakdown = {
   formula?: {
     funds: number;
     spent: number;
+    saved: number;
     remaining: number;
   };
+  /** Rows bucketed under headings (fund source, month, …). */
+  groups?: CounterBreakdownGroup[];
+  /** Per-source balances shown under the remaining formula. */
+  sources?: SourceBalance[];
+};
+
+export type CounterBreakdownGroup = {
+  id: string;
+  /** Plain label; ignored when `period` is set. */
+  label: string;
+  /** "YYYY-MM" for month groups, formatted on the client. */
+  period?: string;
+  /** Set when the group is a fund source. */
+  source?: { kind: FundSourceKind | null; left: number };
+  total: number;
+  rows: CounterBreakdownRow[];
 };
 
 export type CounterBreakdownEntry = {
@@ -62,6 +82,8 @@ export type CounterBreakdownInput = {
   charges: CounterBreakdownEntry[];
   savings: CounterBreakdownEntry[];
   bills: CounterBreakdownBill[];
+  /** All committed savings through the viewed month. */
+  savingsHistory?: Array<CounterBreakdownEntry & { period: string }>;
 };
 
 function isCommitted(on: Date, asOf: Date | null) {
@@ -152,7 +174,6 @@ export function buildCounterBreakdowns(
   const spentRows = sortByDate([
     ...committedExpenses.map((e) => toRow(e, "Expense", -1)),
     ...committedCharges.map((c) => toRow(c, "Charge", -1)),
-    ...committedSavings.map((s) => toRow(s, "Savings", -1)),
     ...paidBills.map((b) => billRow(b, "paid")),
   ]);
   const expectedFundsRows = sortByDate(
@@ -179,7 +200,35 @@ export function buildCounterBreakdowns(
 
   const fundsTotal = sumAbs(fundsRows);
   const spentTotal = sumAbs(spentRows);
-  const remainingTotal = fundsTotal - spentTotal;
+  const savedTotal = committedSavings.reduce(
+    (acc, s) => acc + toNumber(s.amount),
+    0,
+  );
+  const remainingTotal = fundsTotal - spentTotal - savedTotal;
+
+  const history =
+    input.savingsHistory ??
+    committedSavings.map((s) => ({
+      ...s,
+      period: toDateKey(s.on).slice(0, 7),
+    }));
+  const savingsGroups = new Map<string, CounterBreakdownGroup>();
+  for (const entry of history) {
+    const row = toRow(entry, "Savings", -1);
+    const group = savingsGroups.get(entry.period) ?? {
+      id: entry.period,
+      label: entry.period,
+      period: entry.period,
+      total: 0,
+      rows: [],
+    };
+    group.total += row.amount;
+    group.rows.push(row);
+    savingsGroups.set(entry.period, group);
+  }
+  const groups = [...savingsGroups.values()].sort((a, b) =>
+    b.id.localeCompare(a.id),
+  );
 
   return {
     funds: {
@@ -193,22 +242,31 @@ export function buildCounterBreakdowns(
     spent: {
       key: "spent",
       title: "Spent",
-      description:
-        "Committed spend so far — expenses, charges, savings, paid bills.",
+      description: "Committed spend so far — expenses, charges, paid bills.",
       total: spentTotal,
       mode: "list",
       rows: spentRows,
     },
+    savings: {
+      key: "savings",
+      title: "Total savings",
+      description: "Everything saved so far, across all months.",
+      total: groups.reduce((acc, g) => acc + g.total, 0),
+      mode: "list",
+      rows: groups.flatMap((g) => g.rows),
+      groups,
+    },
     remaining: {
       key: "remaining",
       title: "Remaining",
-      description: `${moneyIn} minus spent.`,
+      description: `${moneyIn} minus spent and savings.`,
       total: remainingTotal,
       mode: "formula",
       rows: [],
       formula: {
         funds: fundsTotal,
         spent: spentTotal,
+        saved: savedTotal,
         remaining: remainingTotal,
       },
     },

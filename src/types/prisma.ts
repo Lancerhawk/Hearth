@@ -17,3 +17,4 @@ export type NotificationType =
   | "MEMBER_JOINED"
   | "BUDGET_LOW"
   | "GENERIC";
+export type FundSourceKind = "CASH" | "BANK" | "WALLET" | "OTHER";

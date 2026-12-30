@@ -29,3 +29,11 @@ export const savingsAmountDate = {
 export const billAmountStatus = {
   select: { amount: true, status: true, dueDate: true },
 } as const;
+
+export const fundSourceSelect = {
+  select: { id: true, name: true, kind: true },
+} as const;
+
+export const allocationsSelect = {
+  select: { amount: true, fundSourceId: true, fundSource: fundSourceSelect },
+} as const;
