@@ -102,6 +102,7 @@ model Workspace {
   budgets       MonthlyBudget[]
   bills         RecurringBill[]
   notifications Notification[]
+  fundSources   FundSource[]
 }
 
 model WorkspaceMembership {
@@ -177,20 +178,50 @@ model MonthlyBudget {
   @@unique([workspaceId, year, month])
 }
 
+// ─── Fund sources (where money is kept) ────────────────────
+
+enum FundSourceKind {
+  CASH
+  BANK
+  WALLET
+  OTHER
+}
+
+model FundSource {
+  id          String         @id @default(cuid())
+  name        String
+  kind        FundSourceKind @default(BANK)
+  /// Optional person who holds this money.
+  holder      String?
+  isArchived  Boolean        @default(false)
+  workspaceId String
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  incomes   IncomeEntry[]
+
+  @@unique([workspaceId, name])
+}
+
 // ─── Money entries (attribution required) ──────────────────
 
 model IncomeEntry {
-  id          String   @id @default(cuid())
-  title       String
-  amount      Decimal  @db.Decimal(12, 2)
-  earnedOn    DateTime @default(now())
-  note        String?
-  budgetId    String
-  createdById String
-  createdAt   DateTime @default(now())
+  id           String   @id @default(cuid())
+  title        String
+  amount       Decimal  @db.Decimal(12, 2)
+  earnedOn     DateTime @default(now())
+  note         String?
+  budgetId     String
+  createdById  String
+  createdAt    DateTime @default(now())
+  fundSourceId String?
 
-  budget    MonthlyBudget @relation(fields: [budgetId], references: [id], onDelete: Cascade)
-  createdBy User          @relation("IncomeCreatedBy", fields: [createdById], references: [id])
+  budget     MonthlyBudget @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+  createdBy  User          @relation("IncomeCreatedBy", fields: [createdById], references: [id])
+  fundSource FundSource?   @relation(fields: [fundSourceId], references: [id], onDelete: SetNull)
+
+  @@index([fundSourceId])
 }
 
 model ExpenseEntry {
