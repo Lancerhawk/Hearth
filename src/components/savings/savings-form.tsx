@@ -89,6 +89,9 @@ export function SavingsForm({
     type: SavingsType;
   } | null>(() => {
     if (defaults) return { account: defaults.account, type: defaults.type };
+    if (preset?.flow === "WITHDRAWAL" && preset.type) {
+      return { account: preset.account ?? "", type: preset.type };
+    }
     const chosen = preset?.account ? byId.get(preset.account) : undefined;
     if (chosen && !chosen.isArchived) {
       return {
