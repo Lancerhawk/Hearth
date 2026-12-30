@@ -205,6 +205,14 @@ enum SavingsType {
   OTHER
 }
 
+/// DEPOSIT moves funds into savings, WITHDRAWAL moves them back,
+/// OPENING records savings held before tracking started.
+enum SavingsFlow {
+  DEPOSIT
+  WITHDRAWAL
+  OPENING
+}
+
 model FundSource {
   id          String         @id @default(cuid())
   name        String
@@ -294,6 +302,7 @@ model SavingsEntry {
   savedOn     DateTime    @default(now())
   savedInId   String?
   savingsType SavingsType @default(REGULAR)
+  flow        SavingsFlow @default(DEPOSIT)
   note        String?
   budgetId    String
   createdById String
