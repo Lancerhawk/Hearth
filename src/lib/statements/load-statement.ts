@@ -93,8 +93,13 @@ export async function loadFilteredStatement(
       where: {
         budget: { workspaceId },
         savedOn: { gte: from, lte: to },
+        // Opening balances never moved through available funds.
+        flow: { not: "OPENING" },
       },
-      include: { createdBy: creatorSelect },
+      include: {
+        createdBy: creatorSelect,
+        savedIn: { select: { name: true } },
+      },
       orderBy: { savedOn: "asc" },
     }),
     prisma.billInstance.findMany({
