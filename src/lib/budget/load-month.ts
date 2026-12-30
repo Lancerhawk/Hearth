@@ -11,6 +11,7 @@ import {
   chargeAmountDate,
   creatorSelect,
   expenseAmountDate,
+  fundSourceSelect,
   incomeAmountDate,
   savingsAmountDate,
 } from "@/lib/budget/month-selects";
@@ -124,7 +125,7 @@ export async function loadIncomesForMonth(
   const budget = await prepareMonthBudget(workspaceId, year, month);
   const incomes = await prisma.incomeEntry.findMany({
     where: { budgetId: budget.id },
-    include: { createdBy: creatorSelect },
+    include: { createdBy: creatorSelect, fundSource: fundSourceSelect },
     orderBy: { earnedOn: "desc" },
   });
   return { budgetId: budget.id, incomes };
