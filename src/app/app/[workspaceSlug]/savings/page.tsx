@@ -13,6 +13,8 @@ import {
 } from "@/components/savings/savings-form";
 import { SAVINGS_FLOWS, SAVINGS_TYPES } from "@/lib/funds/kinds";
 import { EntryRowActions } from "@/components/entries/entry-row-actions";
+import { SectionTitle } from "@/components/design/section-title";
+import { SavingsHoldings } from "@/components/savings/savings-holdings";
 import { SavingsSummary } from "@/components/savings/savings-summary";
 import { FundsProvider } from "@/components/funds/funds-provider";
 import { describeAllocations, toAllocations } from "@/lib/funds/describe";
@@ -101,50 +103,59 @@ export default async function SavingsPage({
           locale={locale}
         />
 
+        <SavingsHoldings
+          workspaceSlug={workspaceSlug}
+          holdings={savingsTotal.holdings}
+          currency={workspace.currency}
+        />
+
         <SavingsForm
           key={`${sp.flow}|${sp.in}|${sp.type}`}
           action={action}
           preset={preset}
         />
 
-        <MoneyList
-          amountTone="moss"
-          emptyTitle={tr("money.noSavings")}
-          emptyDescription={tr("money.noSavingsBody")}
-          items={savings.map((row) => ({
-            id: row.id,
-            title: row.title,
-            meta: `${toIsoDate(row.savedOn)}${isUpcomingDate(row.savedOn) ? ` · ${upcomingTag}` : ""} · ${route(row)} · added by ${actorLabel(row.createdBy)}`,
-            amount: `${row.flow === "WITHDRAWAL" ? "−" : "+"}${formatCurrency(row.amount, workspace.currency, locale)}`,
-            action: (
-              <EntryRowActions
-                type="savings"
-                defaults={{ date: toIsoDate(row.savedOn) }}
-                savings={{
-                  entryId: row.id,
-                  flow: row.flow,
-                  title: row.title,
-                  amount: String(toNumber(row.amount)),
-                  date: toIsoDate(row.savedOn),
-                  note: row.note ?? "",
-                  account: row.savedInId ?? "",
-                  type: row.savingsType,
-                  allocations: toAllocations(row.amount, row.allocations),
-                }}
-                updateAction={updateEntryAction.bind(
-                  null,
-                  workspaceSlug,
-                  "savings",
-                  row.id,
-                )}
-                onDelete={async () => {
-                  "use server";
-                  return deleteEntryAction(workspaceSlug, "savings", row.id);
-                }}
-              />
-            ),
-          }))}
-        />
+        <section className="space-y-3">
+          <SectionTitle>{tr("savingsFlow.activity")}</SectionTitle>
+          <MoneyList
+            amountTone="moss"
+            emptyTitle={tr("money.noSavings")}
+            emptyDescription={tr("money.noSavingsBody")}
+            items={savings.map((row) => ({
+              id: row.id,
+              title: row.title,
+              meta: `${toIsoDate(row.savedOn)}${isUpcomingDate(row.savedOn) ? ` · ${upcomingTag}` : ""} · ${route(row)} · added by ${actorLabel(row.createdBy)}`,
+              amount: `${row.flow === "WITHDRAWAL" ? "−" : "+"}${formatCurrency(row.amount, workspace.currency, locale)}`,
+              action: (
+                <EntryRowActions
+                  type="savings"
+                  defaults={{ date: toIsoDate(row.savedOn) }}
+                  savings={{
+                    entryId: row.id,
+                    flow: row.flow,
+                    title: row.title,
+                    amount: String(toNumber(row.amount)),
+                    date: toIsoDate(row.savedOn),
+                    note: row.note ?? "",
+                    account: row.savedInId ?? "",
+                    type: row.savingsType,
+                    allocations: toAllocations(row.amount, row.allocations),
+                  }}
+                  updateAction={updateEntryAction.bind(
+                    null,
+                    workspaceSlug,
+                    "savings",
+                    row.id,
+                  )}
+                  onDelete={async () => {
+                    "use server";
+                    return deleteEntryAction(workspaceSlug, "savings", row.id);
+                  }}
+                />
+              ),
+            }))}
+          />
+        </section>
       </div>
     </FundsProvider>
   );

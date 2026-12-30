@@ -66,3 +66,22 @@ test("holdings summary nets and sorts", () => {
   assert.equal(impliedSavingsType("STOCKS"), "STOCKS");
   assert.equal(impliedSavingsType("BANK"), null);
 });
+
+test("holdings group with shares", async () => {
+  const { groupHoldings } = await import("@/lib/funds/holdings");
+  const g = groupHoldings(
+    [
+      { account: "a", type: "GOLD", amount: 25 },
+      { account: "b", type: "GOLD", amount: 25 },
+      { account: "b", type: "STOCKS", amount: 50 },
+    ],
+    (h) => h.account,
+  );
+  assert.deepEqual(
+    g.map((x) => [x.key, x.share]),
+    [
+      ["b", 75],
+      ["a", 25],
+    ],
+  );
+});

@@ -36,8 +36,15 @@ export function SavingsSummary({
           <dt className="text-xs text-hearth-ink/55">
             {t("savingsSummary.thisMonth")}
           </dt>
-          <dd className="mt-0.5 font-medium break-words text-hearth-moss tabular-money">
-            +{money(savings.thisMonth)}
+          <dd
+            className={
+              savings.thisMonth < 0
+                ? "mt-0.5 font-medium break-words text-hearth-ink tabular-money"
+                : "mt-0.5 font-medium break-words text-hearth-moss tabular-money"
+            }
+          >
+            {savings.thisMonth < 0 ? "−" : "+"}
+            {money(Math.abs(savings.thisMonth))}
           </dd>
         </div>
       </dl>

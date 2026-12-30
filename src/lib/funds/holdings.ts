@@ -98,3 +98,34 @@ export function summarizeHoldings(
     .sort((x, y) => y[1] - x[1])
     .map(([k, c]) => ({ ...parseHoldingKey(k), amount: fromCents(c) }));
 }
+
+export type HoldingGroup<K extends string = string> = {
+  key: K;
+  amount: number;
+  share: number;
+  items: Holding[];
+};
+
+/** Group holdings by account or by type, with each group's share. */
+export function groupHoldings<K extends string>(
+  holdings: Holding[],
+  keyOf: (h: Holding) => K,
+): HoldingGroup<K>[] {
+  const total = holdings.reduce((a, h) => a + toCents(h.amount), 0);
+  const map = new Map<K, Holding[]>();
+  for (const h of holdings) {
+    const k = keyOf(h);
+    map.set(k, [...(map.get(k) ?? []), h]);
+  }
+  return [...map]
+    .map(([key, items]) => {
+      const c = items.reduce((a, h) => a + toCents(h.amount), 0);
+      return {
+        key,
+        amount: fromCents(c),
+        share: total > 0 ? Math.round((c / total) * 100) : 0,
+        items,
+      };
+    })
+    .sort((a, b) => b.amount - a.amount);
+}
