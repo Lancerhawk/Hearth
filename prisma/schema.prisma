@@ -27,10 +27,11 @@ model User {
   sentInvites   WorkspaceInvite[]     @relation("InviteSender")
   notifications Notification[]
 
-  incomesCreated  IncomeEntry[]  @relation("IncomeCreatedBy")
-  expensesCreated ExpenseEntry[] @relation("ExpenseCreatedBy")
-  savingsCreated  SavingsEntry[] @relation("SavingsCreatedBy")
-  chargesCreated  ChargeEntry[]  @relation("ChargeCreatedBy")
+  incomesCreated   IncomeEntry[]     @relation("IncomeCreatedBy")
+  expensesCreated  ExpenseEntry[]    @relation("ExpenseCreatedBy")
+  savingsCreated   SavingsEntry[]    @relation("SavingsCreatedBy")
+  chargesCreated   ChargeEntry[]     @relation("ChargeCreatedBy")
+  transfersCreated AccountTransfer[] @relation("TransferCreatedBy")
 }
 
 model Account {
@@ -168,12 +169,13 @@ model MonthlyBudget {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace     Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   incomes       IncomeEntry[]
   expenses      ExpenseEntry[]
   savings       SavingsEntry[]
   charges       ChargeEntry[]
   billInstances BillInstance[]
+  transfers     AccountTransfer[]
 
   @@unique([workspaceId, year, month])
 }
@@ -226,10 +228,12 @@ model FundSource {
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
-  workspace   Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  incomes     IncomeEntry[]
-  allocations FundAllocation[]
-  savings     SavingsEntry[]   @relation("SavedIn")
+  workspace    Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  incomes      IncomeEntry[]
+  allocations  FundAllocation[]
+  savings      SavingsEntry[]    @relation("SavedIn")
+  transfersOut AccountTransfer[] @relation("TransferFrom")
+  transfersIn  AccountTransfer[] @relation("TransferTo")
 
   @@unique([workspaceId, name])
 }
@@ -403,4 +407,26 @@ model Notification {
 
   @@unique([userId, sourceKey])
   @@index([userId, readAt])
+}
+
+/// Moves available money between two accounts. Null side = unassigned.
+model AccountTransfer {
+  id          String   @id @default(cuid())
+  amount      Decimal  @db.Decimal(12, 2)
+  movedOn     DateTime @default(now())
+  note        String?
+  fromId      String?
+  toId        String?
+  budgetId    String
+  createdById String
+  createdAt   DateTime @default(now())
+
+  from      FundSource?   @relation("TransferFrom", fields: [fromId], references: [id], onDelete: SetNull)
+  to        FundSource?   @relation("TransferTo", fields: [toId], references: [id], onDelete: SetNull)
+  budget    MonthlyBudget @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+  createdBy User          @relation("TransferCreatedBy", fields: [createdById], references: [id])
+
+  @@index([budgetId])
+  @@index([fromId])
+  @@index([toId])
 }
