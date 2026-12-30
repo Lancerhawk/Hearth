@@ -47,8 +47,15 @@ export default async function MonthPage({
       include: { user: true },
     }),
   ]);
-  const { summary, incomes, expenses, charges, savings, billInstances } =
-    monthData;
+  const {
+    summary,
+    savingsTotal,
+    incomes,
+    expenses,
+    charges,
+    savings,
+    billInstances,
+  } = monthData;
   const inLabel = moneyInLabel(workspace.kind);
   const breakdowns = buildCounterBreakdowns(
     mapCounterBreakdownInput({
@@ -59,6 +66,7 @@ export default async function MonthPage({
       charges,
       savings,
       billInstances,
+      savingsHistory: savingsTotal.rows,
     }),
   );
 
@@ -80,6 +88,7 @@ export default async function MonthPage({
         currency={workspace.currency}
         income={summary.totalIncome}
         spent={summary.totalSpent}
+        savings={savingsTotal.total}
         remaining={summary.remaining}
         entryCount={summary.monthEntryCount}
         pendingBills={summary.pendingBillsCount}
