@@ -13,6 +13,9 @@ import { getDictionary, t } from "@/i18n/get-dictionary";
 import { getLocale } from "@/i18n/get-locale";
 import { createNotification } from "@/lib/notifications/create";
 import { calculateBudgetSummary } from "@/lib/budget/calculations";
+import { isCarryover } from "@/lib/budget/carryover-key";
+import { resolveIncomeSource } from "@/lib/funds/resolve-source";
+import { getServerT } from "@/lib/funds/server-i18n";
 import { prisma } from "@/lib/prisma";
 import { moneyEntrySchema } from "@/lib/validators/entries";
 
@@ -194,8 +197,17 @@ export async function addIncomeAction(
     period.year,
     period.month,
   );
+  const source = await resolveIncomeSource(
+    workspace.id,
+    formData.get("fundSourceId"),
+  );
+  if ("error" in source) {
+    const { t: tr } = await getServerT();
+    return { error: tr(source.error) };
+  }
   await prisma.incomeEntry.create({
     data: {
+      fundSourceId: source.id,
       title: parsed.data.title,
       amount: parsed.data.amount,
       earnedOn,
@@ -406,9 +418,24 @@ export async function updateEntryAction(
       },
     });
   } else if (type === "income") {
+    const { t: tr } = await getServerT();
+    const existing = await prisma.incomeEntry.findUniqueOrThrow({
+      where: { id },
+      select: { note: true, fundSourceId: true },
+    });
+    if (isCarryover(existing.note)) {
+      return { error: tr("fundSources.carryoverLocked") };
+    }
+    const source = await resolveIncomeSource(
+      workspace.id,
+      formData.get("fundSourceId"),
+      existing.fundSourceId,
+    );
+    if ("error" in source) return { error: tr(source.error) };
     await prisma.incomeEntry.update({
       where: { id },
       data: {
+        fundSourceId: source.id,
         title: parsed.data.title,
         amount: parsed.data.amount,
         earnedOn: onDate,
@@ -461,13 +488,23 @@ export async function deleteEntryAction(
   workspaceSlug: string,
   type: EntryKind,
   id: string,
-) {
+): Promise<EntryActionState | void> {
   const { workspace } = await requireMembership(workspaceSlug);
   const budgetId = await assertEntryInWorkspace(type, id, workspace.id);
   if (!budgetId) return;
 
   if (type === "expense") await prisma.expenseEntry.delete({ where: { id } });
-  if (type === "income") await prisma.incomeEntry.delete({ where: { id } });
+  if (type === "income") {
+    const existing = await prisma.incomeEntry.findUnique({
+      where: { id },
+      select: { note: true },
+    });
+    if (isCarryover(existing?.note)) {
+      const { t: tr } = await getServerT();
+      return { error: tr("fundSources.carryoverLocked") };
+    }
+    await prisma.incomeEntry.delete({ where: { id } });
+  }
   if (type === "savings") await prisma.savingsEntry.delete({ where: { id } });
   if (type === "charge") await prisma.chargeEntry.delete({ where: { id } });
   const kind =
