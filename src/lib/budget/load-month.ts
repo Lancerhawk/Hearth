@@ -176,7 +176,11 @@ export async function loadSavingsForMonth(
   const budget = await prepareMonthBudget(workspaceId, year, month);
   const savings = await prisma.savingsEntry.findMany({
     where: { budgetId: budget.id },
-    include: { createdBy: creatorSelect, allocations: allocationsSelect },
+    include: {
+      createdBy: creatorSelect,
+      allocations: allocationsSelect,
+      savedIn: fundSourceSelect,
+    },
     orderBy: { savedOn: "desc" },
   });
   return { budgetId: budget.id, savings };

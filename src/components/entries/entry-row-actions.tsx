@@ -7,6 +7,10 @@ import {
   EntryForm,
   type EntryFormDefaults,
 } from "@/components/entries/entry-form";
+import {
+  SavingsForm,
+  type SavingsDefaults,
+} from "@/components/savings/savings-form";
 import { useT } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,6 +30,7 @@ export function EntryRowActions({
   categories,
   updateAction,
   onDelete,
+  savings,
 }: {
   type: EntryKind;
   defaults: EntryFormDefaults & { date: string };
@@ -36,6 +41,7 @@ export function EntryRowActions({
     formData: FormData,
   ) => Promise<EntryActionState>;
   onDelete: () => Promise<EntryActionState | void>;
+  savings?: SavingsDefaults;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -56,7 +62,13 @@ export function EntryRowActions({
           <DialogHeader>
             <DialogTitle>{t(`entryActions.edit_${type}`)}</DialogTitle>
           </DialogHeader>
-          {open ? (
+          {open && savings ? (
+            <SavingsForm
+              action={updateAction}
+              defaults={savings}
+              onSuccess={() => setOpen(false)}
+            />
+          ) : open ? (
             <EntryForm
               key="edit-entry"
               kind={type}
