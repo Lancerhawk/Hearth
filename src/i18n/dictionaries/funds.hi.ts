@@ -100,4 +100,10 @@ export const fundsHi: FundsDictionary = {
     balanced: "पूरी रकम बँट गई",
     enterAmount: "पहले रकम लिखें, फिर उसे बाँटें।",
   },
+  billPay: {
+    title: "{name} का भुगतान",
+    confirm: "भुगतान हुआ चिह्नित करें",
+    notFound: "वह बिल नहीं मिला।",
+    editAmount: "इस महीने की रकम बदलें",
+  },
 };

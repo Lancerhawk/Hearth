@@ -190,7 +190,7 @@ export async function loadBillsForMonth(
   const budget = await prepareMonthBudget(workspaceId, year, month);
   const billInstances = await prisma.billInstance.findMany({
     where: { budgetId: budget.id },
-    include: { recurringBill: true },
+    include: { recurringBill: true, allocations: allocationsSelect },
     orderBy: { dueDate: "asc" },
   });
   return { budgetId: budget.id, billInstances };
@@ -445,7 +445,7 @@ export async function loadMonthBudget(
           orderBy: { savedOn: "desc" },
         },
         billInstances: {
-          include: { recurringBill: true },
+          include: { recurringBill: true, allocations: allocationsSelect },
           orderBy: { dueDate: "asc" },
         },
       },

@@ -1,9 +1,13 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import type { BillActionState } from "@/actions/bills";
 import { BillForm, type BillFormDefaults } from "@/components/bills/bill-form";
-import { FormBanner } from "@/components/design/form-banner";
+import {
+  BillPaymentForm,
+  type BillFunding,
+} from "@/components/bills/bill-payment-form";
+import { useT } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,8 +16,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 
 export function RecurringBillEditButton({
   defaults,
@@ -54,57 +56,46 @@ export function RecurringBillEditButton({
 
 export function BillInstanceEditButton({
   amount,
+  funding,
   updateAction,
 }: {
-  amount: string;
+  amount: number;
+  funding?: BillFunding;
   updateAction: (
     prev: BillActionState,
     formData: FormData,
   ) => Promise<BillActionState>;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
-  const [state, formAction, pending] = useActionState(
-    async (prev: BillActionState, formData: FormData) => {
-      const result = await updateAction(prev, formData);
-      if (result.success) setOpen(false);
-      return result;
-    },
-    {},
-  );
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
         render={<Button type="button" size="sm" variant="ghost" />}
       >
-        Edit
+        {t("common.edit")}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent
+        className={
+          funding ? "max-h-[90dvh] overflow-y-auto sm:max-w-lg" : "sm:max-w-sm"
+        }
+      >
         <DialogHeader>
-          <DialogTitle>Edit this month&apos;s amount</DialogTitle>
+          <DialogTitle>{t("billPay.editAmount")}</DialogTitle>
         </DialogHeader>
         {open ? (
-          <form key="edit-instance" action={formAction} className="space-y-3">
-            {state.error ? (
-              <FormBanner tone="error">{state.error}</FormBanner>
-            ) : null}
-            <div className="space-y-1.5">
-              <Label htmlFor="amount">Amount</Label>
-              <Input
-                id="amount"
-                name="amount"
-                type="number"
-                step="0.01"
-                min="0"
-                required
-                disabled={pending}
-                defaultValue={amount}
-              />
-            </div>
-            <Button type="submit" disabled={pending}>
-              {pending ? "Saving…" : "Save changes"}
-            </Button>
-          </form>
+          <BillPaymentForm
+            amount={amount}
+            editAmount
+            funding={funding}
+            submitLabel={t("entryActions.saveChanges")}
+            onSubmit={async (data) => {
+              const res = await updateAction({}, data);
+              if (res.success) setOpen(false);
+              return res;
+            }}
+          />
         ) : null}
       </DialogContent>
     </Dialog>
