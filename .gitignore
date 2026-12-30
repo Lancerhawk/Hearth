@@ -56,3 +56,4 @@ next-env.d.ts
 
 # local agent standing prompt
 /prompt.md
+/docs/funds/
