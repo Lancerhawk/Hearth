@@ -185,6 +185,24 @@ enum FundSourceKind {
   BANK
   WALLET
   OTHER
+  FIXED_DEPOSIT
+  RECURRING_DEPOSIT
+  STOCKS
+  MUTUAL_FUND
+  PROVIDENT_FUND
+  GOLD
+}
+
+/// How saved money is held inside an account.
+enum SavingsType {
+  REGULAR
+  FIXED_DEPOSIT
+  RECURRING_DEPOSIT
+  STOCKS
+  MUTUAL_FUND
+  PROVIDENT_FUND
+  GOLD
+  OTHER
 }
 
 model FundSource {
@@ -194,6 +212,8 @@ model FundSource {
   /// Optional person who holds this money.
   holder      String?
   isArchived  Boolean        @default(false)
+  /// Savings-only accounts are hidden from everyday income and spending.
+  savingsOnly Boolean        @default(false)
   workspaceId String
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
@@ -201,6 +221,7 @@ model FundSource {
   workspace   Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   incomes     IncomeEntry[]
   allocations FundAllocation[]
+  savings     SavingsEntry[]   @relation("SavedIn")
 
   @@unique([workspaceId, name])
 }
@@ -267,18 +288,23 @@ model ExpenseEntry {
 }
 
 model SavingsEntry {
-  id          String   @id @default(cuid())
+  id          String      @id @default(cuid())
   title       String
-  amount      Decimal  @db.Decimal(12, 2)
-  savedOn     DateTime @default(now())
+  amount      Decimal     @db.Decimal(12, 2)
+  savedOn     DateTime    @default(now())
+  savedInId   String?
+  savingsType SavingsType @default(REGULAR)
   note        String?
   budgetId    String
   createdById String
-  createdAt   DateTime @default(now())
+  createdAt   DateTime    @default(now())
 
   budget      MonthlyBudget    @relation(fields: [budgetId], references: [id], onDelete: Cascade)
   createdBy   User             @relation("SavingsCreatedBy", fields: [createdById], references: [id])
+  savedIn     FundSource?      @relation("SavedIn", fields: [savedInId], references: [id], onDelete: SetNull)
   allocations FundAllocation[]
+
+  @@index([savedInId])
 }
 
 model ChargeEntry {
