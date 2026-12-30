@@ -1,7 +1,7 @@
 import { toDateKey } from "@/lib/budget/calculations";
 import type { SourceBalance } from "@/lib/funds/balances";
 import { toNumber, type MoneyInput } from "@/lib/money";
-import type { FundSourceKind } from "@/types/prisma";
+import type { FundSourceKind, SavingsFlow, SavingsType } from "@/types/prisma";
 
 export type CounterKey =
   | "funds"
@@ -23,6 +23,8 @@ export type CounterBreakdownRow = {
   amount: number;
   /** +1 money in, -1 money out */
   sign: 1 | -1;
+  savingsType?: SavingsType;
+  flow?: SavingsFlow;
 };
 
 export type CounterBreakdown = {
@@ -52,7 +54,7 @@ export type CounterBreakdownGroup = {
   /** "YYYY-MM" for month groups, formatted on the client. */
   period?: string;
   /** Set when the group is a fund source. */
-  source?: { kind: FundSourceKind | null; left: number };
+  source?: { kind: FundSourceKind | null; left?: number; moved?: number };
   total: number;
   rows: CounterBreakdownRow[];
 };

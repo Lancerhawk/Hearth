@@ -109,6 +109,7 @@ export function SavingsForm({
       : null,
   );
   const [round, setRound] = useState(0);
+  const [dismissed, setDismissed] = useState<EntryActionState | null>(null);
 
   const [state, formAction, pending] = useActionState(
     async (prev: EntryActionState, data: FormData) => {
@@ -244,6 +245,7 @@ export function SavingsForm({
                   disabled={pending}
                   onClick={() => {
                     setFlow(f);
+                    setDismissed(state);
                     setTarget(null);
                     setBlocked(false);
                     setRound((r) => r + 1);
@@ -273,8 +275,10 @@ export function SavingsForm({
         </p>
       )}
 
-      {state.error ? <FormBanner tone="error">{state.error}</FormBanner> : null}
-      {state.success ? (
+      {state.error && dismissed !== state ? (
+        <FormBanner tone="error">{state.error}</FormBanner>
+      ) : null}
+      {state.success && dismissed !== state ? (
         <FormBanner tone="success">{state.success}</FormBanner>
       ) : null}
 

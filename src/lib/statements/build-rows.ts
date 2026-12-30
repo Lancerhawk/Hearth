@@ -1,4 +1,6 @@
 import { toDateKey } from "@/lib/budget/calculations";
+import { SAVINGS_TYPE_LABELS } from "@/lib/funds/kinds";
+import type { SavingsFlow, SavingsType } from "@/types/prisma";
 import { formatCurrency, toNumber, type MoneyInput } from "@/lib/money";
 import type { StatementFilters, StatementKind } from "@/lib/statements/filters";
 
@@ -68,6 +70,9 @@ export function buildStatementRows(input: {
     title: string;
     amount: MoneyInput;
     savedOn: Date;
+    flow?: SavingsFlow;
+    savingsType?: SavingsType;
+    savedIn?: { name: string } | null;
     createdAt: Date;
     createdById?: string;
     createdBy?: { name: string | null; email: string };
@@ -127,10 +132,16 @@ export function buildStatementRows(input: {
     rows.push({
       date: isoDay(s.savedOn),
       title: s.title,
-      category: "Savings",
+      category: [
+        s.flow === "WITHDRAWAL" ? "Savings withdrawal" : null,
+        SAVINGS_TYPE_LABELS[s.savingsType ?? "REGULAR"],
+        s.savedIn?.name,
+      ]
+        .filter(Boolean)
+        .join(" · "),
       type: "Savings",
       amount: toNumber(s.amount),
-      sign: -1,
+      sign: s.flow === "WITHDRAWAL" ? 1 : -1,
       addedBy: actor(s.createdBy),
       recordedAt: s.createdAt.toISOString(),
       createdById: s.createdById,

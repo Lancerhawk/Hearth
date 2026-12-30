@@ -1,3 +1,5 @@
+import { splitSavingsFlows } from "@/lib/funds/flows";
+import type { SavingsFlow } from "@/types/prisma";
 import { actorLabel } from "@/lib/budget/iso-date";
 import type { CounterBreakdownInput } from "@/lib/budget/counter-breakdowns";
 
@@ -35,6 +37,7 @@ export function mapCounterBreakdownInput(input: {
     title: string;
     amount: CounterBreakdownInput["savings"][number]["amount"];
     savedOn: Date;
+    flow?: SavingsFlow;
     createdBy?: Creator;
   }>;
   billInstances: Array<{
@@ -50,10 +53,12 @@ export function mapCounterBreakdownInput(input: {
     amount: number;
     on: Date;
     year: number;
+    flow?: SavingsFlow;
     month: number;
     by: string;
   }>;
 }): CounterBreakdownInput {
+  const flows = splitSavingsFlows(input.savings);
   return {
     moneyInLabel: input.moneyInLabel,
     asOf: input.asOf,
@@ -65,13 +70,23 @@ export function mapCounterBreakdownInput(input: {
       by: s.by,
       period: `${s.year}-${String(s.month).padStart(2, "0")}`,
     })),
-    incomes: input.incomes.map((i) => ({
-      id: i.id,
-      title: i.title,
-      amount: i.amount,
-      on: i.earnedOn,
-      by: actorLabel(i.createdBy),
-    })),
+    incomes: [
+      ...input.incomes.map((i) => ({
+        id: i.id,
+        title: i.title,
+        amount: i.amount,
+        on: i.earnedOn,
+        by: actorLabel(i.createdBy),
+      })),
+      ...flows.withdrawals.map((s) => ({
+        id: s.id,
+        title: s.title,
+        amount: s.amount,
+        on: s.savedOn,
+        meta: "from savings",
+        by: actorLabel(s.createdBy),
+      })),
+    ],
     expenses: input.expenses.map((e) => ({
       id: e.id,
       title: e.title,
@@ -88,7 +103,7 @@ export function mapCounterBreakdownInput(input: {
       meta: c.category?.name ?? null,
       by: actorLabel(c.createdBy),
     })),
-    savings: input.savings.map((s) => ({
+    savings: flows.deposits.map((s) => ({
       id: s.id,
       title: s.title,
       amount: s.amount,

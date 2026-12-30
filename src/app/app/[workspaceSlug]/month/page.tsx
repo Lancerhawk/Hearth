@@ -75,6 +75,8 @@ export default async function MonthPage({
     sourceBalances,
     incomes,
     [...expenses, ...charges, ...billInstances],
+    savings,
+    savingsTotal.rows,
   );
 
   const base = `/app/${workspaceSlug}/month`;
