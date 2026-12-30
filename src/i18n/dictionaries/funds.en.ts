@@ -101,5 +101,11 @@ export const fundsEn = {
     balanced: "Fully covered",
     enterAmount: "Enter an amount first, then split it.",
   },
+  billPay: {
+    title: "Pay {name}",
+    confirm: "Mark as paid",
+    notFound: "That bill could not be found.",
+    editAmount: "Edit this month's amount",
+  },
 };
 export type FundsDictionary = typeof fundsEn;
