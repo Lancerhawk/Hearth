@@ -54,4 +54,12 @@ export const fundsHi: FundsDictionary = {
     carryoverLocked: "आगे लाया गया पैसा अपने आप अपडेट होता है और बदला नहीं जा सकता।",
     manage: "जगहें प्रबंधित करें",
   },
+  entryActions: {
+    edit_expense: "खर्च बदलें",
+    edit_income: "आमदनी बदलें",
+    edit_savings: "बचत बदलें",
+    edit_charge: "शुल्क बदलें",
+    saveChanges: "बदलाव सहेजें",
+    deleting: "हटाया जा रहा है…",
+  },
 };

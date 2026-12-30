@@ -53,5 +53,13 @@ export const fundsEn = {
       "Brought-forward money updates automatically and can't be edited.",
     manage: "Manage places",
   },
+  entryActions: {
+    edit_expense: "Edit expense",
+    edit_income: "Edit money in",
+    edit_savings: "Edit savings",
+    edit_charge: "Edit charge",
+    saveChanges: "Save changes",
+    deleting: "Deleting…",
+  },
 };
 export type FundsDictionary = typeof fundsEn;

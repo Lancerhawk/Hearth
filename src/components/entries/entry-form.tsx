@@ -1,14 +1,17 @@
 "use client";
 
-import { useActionState } from "react";
-import type { EntryActionState } from "@/actions/entries";
+import { startTransition, useActionState, useId, useState } from "react";
+import type { EntryActionState, EntryKind } from "@/actions/entries";
 import { FormBanner } from "@/components/design/form-banner";
 import { Surface } from "@/components/design/surface";
+import { IncomeSourceField } from "@/components/funds/income-source-field";
+import { selectClass } from "@/components/funds/source-ui";
 import { useT } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import type { Allocation } from "@/lib/funds/allocation";
 
 type CategoryOption = { id: string; name: string };
 
@@ -18,10 +21,15 @@ export type EntryFormDefaults = {
   date?: string;
   note?: string;
   categoryId?: string;
+  fundSourceId?: string;
+  allocations?: Allocation[];
+  /** Id of the entry being edited. */
+  entryId?: string;
 };
 
 export function EntryForm({
   action,
+  kind,
   categories,
   defaultDate,
   defaults,
@@ -34,6 +42,7 @@ export function EntryForm({
     prev: EntryActionState,
     formData: FormData,
   ) => Promise<EntryActionState>;
+  kind?: EntryKind;
   categories?: CategoryOption[];
   defaultDate: string;
   defaults?: EntryFormDefaults;
@@ -43,52 +52,83 @@ export function EntryForm({
   onSuccess?: () => void;
 }) {
   const t = useT();
+  const uid = useId();
+  const [title, setTitle] = useState(defaults?.title ?? "");
+  const [amount, setAmount] = useState(defaults?.amount ?? "");
+  const [date, setDate] = useState(defaults?.date ?? defaultDate);
+  const [note, setNote] = useState(defaults?.note ?? "");
+  const [categoryId, setCategoryId] = useState(defaults?.categoryId ?? "");
+  const [round, setRound] = useState(0);
+
   const [state, formAction, pending] = useActionState(
     async (prev: EntryActionState, formData: FormData) => {
       const result = await action(prev, formData);
-      if (result.success) onSuccess?.();
+      if (result.success) {
+        if (!defaults) {
+          setTitle("");
+          setAmount("");
+          setNote("");
+          setCategoryId("");
+          setDate(defaultDate);
+          setRound((r) => r + 1);
+        }
+        onSuccess?.();
+      }
       return result;
     },
     {},
   );
 
   const form = (
-    <form action={formAction} className="space-y-3">
+    <form
+      className="space-y-3"
+      // Manual submit keeps typed values when the server rejects the entry.
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        startTransition(() => formAction(data));
+      }}
+    >
       {state.error ? <FormBanner tone="error">{state.error}</FormBanner> : null}
       {state.success ? (
         <FormBanner tone="success">{state.success}</FormBanner>
       ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <Label htmlFor="title">{t("money.title")}</Label>
+          <Label htmlFor={`${uid}-title`}>{t("money.title")}</Label>
           <Input
-            id="title"
+            id={`${uid}-title`}
             name="title"
             required
+            maxLength={120}
             disabled={pending}
-            defaultValue={defaults?.title ?? ""}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="amount">{t("money.amount")}</Label>
+          <Label htmlFor={`${uid}-amount`}>{t("money.amount")}</Label>
           <Input
-            id="amount"
+            id={`${uid}-amount`}
             name="amount"
             type="number"
+            inputMode="decimal"
             step="0.01"
-            min="0"
+            min="0.01"
             required
             disabled={pending}
-            defaultValue={defaults?.amount ?? ""}
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="date">{t("money.date")}</Label>
+          <Label htmlFor={`${uid}-date`}>{t("money.date")}</Label>
           <Input
-            id="date"
+            id={`${uid}-date`}
             name="date"
             type="date"
-            defaultValue={defaults?.date ?? defaultDate}
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
             required
             disabled={pending}
           />
@@ -96,13 +136,14 @@ export function EntryForm({
         </div>
         {showCategory ? (
           <div className="space-y-1.5">
-            <Label htmlFor="categoryId">{t("money.category")}</Label>
+            <Label htmlFor={`${uid}-category`}>{t("money.category")}</Label>
             <select
-              id="categoryId"
+              id={`${uid}-category`}
               name="categoryId"
-              className="h-8 w-full rounded-lg border border-input bg-[color-mix(in_srgb,var(--hearth-paper)_40%,white)] px-2 text-sm text-hearth-ink"
+              className={selectClass}
               disabled={pending}
-              defaultValue={defaults?.categoryId ?? ""}
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
             >
               <option value="">{t("common.none")}</option>
               {(categories ?? []).map((c) => (
@@ -114,17 +155,31 @@ export function EntryForm({
           </div>
         ) : null}
       </div>
+      {kind === "income" ? (
+        <IncomeSourceField
+          key={round}
+          initial={defaults ? (defaults.fundSourceId ?? "") : undefined}
+          editing={Boolean(defaults)}
+          disabled={pending}
+        />
+      ) : null}
       <div className="space-y-1.5">
-        <Label htmlFor="note">{t("money.note")}</Label>
+        <Label htmlFor={`${uid}-note`}>{t("money.note")}</Label>
         <Textarea
-          id="note"
+          id={`${uid}-note`}
           name="note"
           rows={2}
           disabled={pending}
-          defaultValue={defaults?.note ?? ""}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
         />
       </div>
-      <Button type="submit" size="lg" disabled={pending}>
+      <Button
+        type="submit"
+        size="lg"
+        className="w-full sm:w-auto"
+        disabled={pending}
+      >
         {pending ? t("common.loading") : submitLabel}
       </Button>
     </form>
