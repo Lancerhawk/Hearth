@@ -74,5 +74,32 @@ export const fundsEn = {
     invalidNote: "That note isn't allowed.",
     invalidCategory: "That category could not be found.",
   },
+  split: {
+    payFrom: "Pay from",
+    saveFrom: "Take from",
+    available: "{amount} available",
+    totalAvailable: "Total available: {amount}",
+    canSave: "You can save up to {amount}.",
+    useMax: "Use max",
+    splitToggle: "Split across places",
+    single: "Use one place",
+    addRow: "Add another place",
+    removeRow: "Remove this place",
+    autoFill: "Auto-fill",
+    rowAmount: "Amount from {source}",
+    short: "{source} only has {available}. You're {missing} short.",
+    coverWith: "Cover {missing} from",
+    coverAuto: "Cover from other places",
+    overTotal:
+      "This is {missing} more than all your available funds ({available}).",
+    overSavings:
+      "You can save at most {available}. This is {missing} too much.",
+    noFunds: "No funds available on this date. Add funds first.",
+    addFunds: "Add funds",
+    remaining: "{amount} left to assign",
+    over: "{amount} more than the total",
+    balanced: "Fully covered",
+    enterAmount: "Enter an amount first, then split it.",
+  },
 };
 export type FundsDictionary = typeof fundsEn;
