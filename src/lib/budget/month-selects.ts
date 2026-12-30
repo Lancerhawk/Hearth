@@ -23,7 +23,7 @@ export const chargeAmountDate = {
 } as const;
 
 export const savingsAmountDate = {
-  select: { amount: true, savedOn: true },
+  select: { amount: true, savedOn: true, flow: true },
 } as const;
 
 export const billAmountStatus = {

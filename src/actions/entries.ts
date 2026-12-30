@@ -96,6 +96,7 @@ async function maybeBudgetLow(
     })),
     savings: budget.savings.map((s) => ({
       amount: s.amount,
+      flow: s.flow,
       on: s.savedOn,
     })),
     bills: budget.billInstances,
