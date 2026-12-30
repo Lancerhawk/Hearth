@@ -80,7 +80,10 @@ export function SplitField({
   const options = [
     ...(funds?.sources ?? [])
       .filter(
-        (s) => !s.isArchived || (available[s.id] ?? 0) > 0 || kept.has(s.id),
+        (s) =>
+          (!s.isArchived && !s.savingsOnly) ||
+          (available[s.id] ?? 0) > 0 ||
+          kept.has(s.id),
       )
       .map((s) => s.id),
     ...((available[""] ?? 0) > 0 || kept.has("") ? [""] : []),
