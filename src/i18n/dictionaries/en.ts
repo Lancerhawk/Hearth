@@ -1,6 +1,8 @@
+import { fundsEn } from "@/i18n/dictionaries/funds.en";
 import type { Dictionary } from "@/i18n/dictionaries/types";
 
 export const en: Dictionary = {
+  ...fundsEn,
   common: {
     appName: "Hearth",
     loading: "Loading…",
