@@ -108,6 +108,7 @@ export const fundsEn = {
     editAmount: "Edit this month's amount",
   },
   fundsHero: {
+    legend: "The bar shows spending in green and savings in amber.",
     byPlace: "By place",
     place: "Place",
     spent: "Spent",

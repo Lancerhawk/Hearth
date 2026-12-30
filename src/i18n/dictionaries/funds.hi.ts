@@ -107,6 +107,7 @@ export const fundsHi: FundsDictionary = {
     editAmount: "इस महीने की रकम बदलें",
   },
   fundsHero: {
+    legend: "पट्टी में खर्च हरे और बचत सुनहरे रंग में है।",
     byPlace: "जगह के अनुसार",
     place: "जगह",
     spent: "खर्च",
