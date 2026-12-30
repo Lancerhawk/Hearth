@@ -1,3 +1,5 @@
+import { savingsDelta } from "@/lib/funds/flows";
+import { holdingKey } from "@/lib/funds/holdings";
 import { isCarryover } from "@/lib/budget/carryover-key";
 import { toDateKey } from "@/lib/budget/calculations";
 import {
@@ -53,59 +55,72 @@ export async function loadLedger(
   today = toDateKey(new Date()),
 ): Promise<LedgerMovement[]> {
   const where = { budget: { workspaceId } };
-  const [incomes, expenses, savings, charges, bills] = await Promise.all([
-    db.incomeEntry.findMany({
-      where,
-      select: {
-        id: true,
-        amount: true,
-        earnedOn: true,
-        note: true,
-        fundSourceId: true,
-        budget: budgetSelect,
-      },
-    }),
-    db.expenseEntry.findMany({
-      where,
-      select: {
-        id: true,
-        amount: true,
-        spentOn: true,
-        allocations: allocSelect,
-        budget: budgetSelect,
-      },
-    }),
-    db.savingsEntry.findMany({
-      where,
-      select: {
-        id: true,
-        amount: true,
-        savedOn: true,
-        allocations: allocSelect,
-        budget: budgetSelect,
-      },
-    }),
-    db.chargeEntry.findMany({
-      where,
-      select: {
-        id: true,
-        amount: true,
-        chargedOn: true,
-        allocations: allocSelect,
-        budget: budgetSelect,
-      },
-    }),
-    db.billInstance.findMany({
-      where: { ...where, status: "PAID" },
-      select: {
-        id: true,
-        amount: true,
-        dueDate: true,
-        allocations: allocSelect,
-        budget: budgetSelect,
-      },
-    }),
-  ]);
+  const [incomes, expenses, savings, charges, bills, transfers] =
+    await Promise.all([
+      db.incomeEntry.findMany({
+        where,
+        select: {
+          id: true,
+          amount: true,
+          earnedOn: true,
+          note: true,
+          fundSourceId: true,
+          budget: budgetSelect,
+        },
+      }),
+      db.expenseEntry.findMany({
+        where,
+        select: {
+          id: true,
+          amount: true,
+          spentOn: true,
+          allocations: allocSelect,
+          budget: budgetSelect,
+        },
+      }),
+      db.savingsEntry.findMany({
+        where,
+        select: {
+          id: true,
+          amount: true,
+          savedOn: true,
+          flow: true,
+          allocations: allocSelect,
+          budget: budgetSelect,
+        },
+      }),
+      db.chargeEntry.findMany({
+        where,
+        select: {
+          id: true,
+          amount: true,
+          chargedOn: true,
+          allocations: allocSelect,
+          budget: budgetSelect,
+        },
+      }),
+      db.billInstance.findMany({
+        where: { ...where, status: "PAID" },
+        select: {
+          id: true,
+          amount: true,
+          dueDate: true,
+          allocations: allocSelect,
+          budget: budgetSelect,
+        },
+      }),
+      db.accountTransfer.findMany({
+        where,
+        select: {
+          id: true,
+          amount: true,
+          movedOn: true,
+          fromId: true,
+          toId: true,
+          budget: budgetSelect,
+        },
+      }),
+    ]);
 
   const out: LedgerMovement[] = [];
   for (const i of incomes) {
@@ -134,7 +149,19 @@ export async function loadLedger(
     push(e, filedDate(e.spentOn, e.budget.year, e.budget.month));
   }
   for (const s of savings) {
-    push(s, filedDate(s.savedOn, s.budget.year, s.budget.month));
+    const date = filedDate(s.savedOn, s.budget.year, s.budget.month);
+    if (s.flow === "DEPOSIT") push(s, date);
+    if (s.flow === "WITHDRAWAL") {
+      for (const slice of outflowSlices(s.amount, s.allocations)) {
+        out.push({ ref: s.id, source: slice.source, date, cents: slice.cents });
+      }
+    }
+  }
+  for (const tr of transfers) {
+    const date = filedDate(tr.movedOn, tr.budget.year, tr.budget.month);
+    const cents = toCents(toNumber(tr.amount));
+    out.push({ ref: tr.id, source: sourceKey(tr.fromId), date, cents: -cents });
+    out.push({ ref: tr.id, source: sourceKey(tr.toId), date, cents });
   }
   for (const c of charges) {
     push(c, filedDate(c.chargedOn, c.budget.year, c.budget.month));
@@ -146,4 +173,29 @@ export async function loadLedger(
     );
   }
   return out;
+}
+
+/** Movements of each savings holding (account + type). */
+export async function loadHoldingsLedger(
+  workspaceId: string,
+  db: Db = prisma,
+): Promise<LedgerMovement[]> {
+  const rows = await db.savingsEntry.findMany({
+    where: { budget: { workspaceId } },
+    select: {
+      id: true,
+      amount: true,
+      savedOn: true,
+      flow: true,
+      savedInId: true,
+      savingsType: true,
+      budget: budgetSelect,
+    },
+  });
+  return rows.map((r) => ({
+    ref: r.id,
+    source: holdingKey(r.savedInId, r.savingsType),
+    date: filedDate(r.savedOn, r.budget.year, r.budget.month),
+    cents: toCents(savingsDelta(r)),
+  }));
 }
