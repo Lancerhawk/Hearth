@@ -146,17 +146,16 @@ export async function addExpenseAction(
     period.year,
     period.month,
   );
-  await prisma.expenseEntry.create({
-    data: {
-      title: parsed.data.title,
-      amount: parsed.data.amount,
-      spentOn,
-      note: parsed.data.note || null,
-      categoryId: parsed.data.categoryId || null,
-      budgetId: budget.id,
-      createdById: user.id,
-    },
+  const limitError = await saveOutflow({
+    workspace,
+    kind: "expense",
+    budgetId: budget.id,
+    date: spentOn,
+    data: parsed.data,
+    formData,
+    target: { createdById: user.id },
   });
+  if (limitError) return { error: limitError };
   await maybeBudgetLow(workspace.id, workspaceSlug, budget.id);
   revalidateMoneyPaths(workspaceSlug, "expense");
   return {
@@ -309,17 +308,16 @@ export async function addChargeAction(
     period.year,
     period.month,
   );
-  await prisma.chargeEntry.create({
-    data: {
-      title: parsed.data.title,
-      amount: parsed.data.amount,
-      chargedOn,
-      note: parsed.data.note || null,
-      categoryId: parsed.data.categoryId || null,
-      budgetId: budget.id,
-      createdById: user.id,
-    },
+  const limitError = await saveOutflow({
+    workspace,
+    kind: "charge",
+    budgetId: budget.id,
+    date: chargedOn,
+    data: parsed.data,
+    formData,
+    target: { createdById: user.id },
   });
+  if (limitError) return { error: limitError };
   await maybeBudgetLow(workspace.id, workspaceSlug, budget.id);
   revalidateMoneyPaths(workspaceSlug, "charge");
   return {
@@ -407,17 +405,16 @@ export async function updateEntryAction(
   );
 
   if (type === "expense") {
-    await prisma.expenseEntry.update({
-      where: { id },
-      data: {
-        title: parsed.data.title,
-        amount: parsed.data.amount,
-        spentOn: onDate,
-        note: parsed.data.note || null,
-        categoryId: parsed.data.categoryId || null,
-        budgetId: budget.id,
-      },
+    const limitError = await saveOutflow({
+      workspace,
+      kind: "expense",
+      budgetId: budget.id,
+      date: onDate,
+      data: parsed.data,
+      formData,
+      target: { id },
     });
+    if (limitError) return { error: limitError };
   } else if (type === "income") {
     const { t: tr } = await getServerT();
     const existing = await prisma.incomeEntry.findUniqueOrThrow({
@@ -456,17 +453,16 @@ export async function updateEntryAction(
     });
     if (limitError) return { error: limitError };
   } else {
-    await prisma.chargeEntry.update({
-      where: { id },
-      data: {
-        title: parsed.data.title,
-        amount: parsed.data.amount,
-        chargedOn: onDate,
-        note: parsed.data.note || null,
-        categoryId: parsed.data.categoryId || null,
-        budgetId: budget.id,
-      },
+    const limitError = await saveOutflow({
+      workspace,
+      kind: "charge",
+      budgetId: budget.id,
+      date: onDate,
+      data: parsed.data,
+      formData,
+      target: { id },
     });
+    if (limitError) return { error: limitError };
   }
 
   if (type !== "income") {
