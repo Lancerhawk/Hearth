@@ -68,35 +68,17 @@ export function RemainingHero({
     ? "md:grid-cols-[minmax(0,1.6fr)_repeat(4,minmax(0,1fr))]"
     : "md:grid-cols-[minmax(0,1.8fr)_repeat(3,minmax(0,1fr))]";
 
-  const cell = (label: string, value: number, strong = false) => (
-    <div
-      className={cn(
-        "min-w-0 md:text-right",
-        strong &&
-          "col-start-2 row-start-1 text-right md:col-start-auto md:row-start-auto",
-      )}
-    >
-      <dt className={cn("text-[11px] text-hearth-ink/50 md:sr-only")}>
-        {label}
-      </dt>
-      <dd
-        className={cn(
-          "break-words tabular-money",
-          strong
-            ? cn(
-                "font-heading text-lg leading-tight md:text-base",
-                value < 0 ? "text-destructive" : "text-hearth-ink",
-              )
-            : "text-sm text-hearth-ink/70",
-        )}
-      >
+  const cell = (label: string, value: number) => (
+    <div className="min-w-0 md:text-right">
+      <dt className="text-[11px] text-hearth-ink/50 md:sr-only">{label}</dt>
+      <dd className="text-[13px] break-words text-hearth-ink/70 tabular-money md:text-sm">
         {money(value)}
       </dd>
     </div>
   );
 
   const rowGrid = cn(
-    "grid grid-cols-2 items-center gap-x-4 gap-y-2 md:gap-y-0",
+    "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 md:gap-x-4 md:gap-y-0",
     cols,
   );
 
@@ -104,10 +86,29 @@ export function RemainingHero({
     r: Omit<SourceBalance, "id" | "name" | "kind" | "holder">,
   ) => (
     <>
-      {cell(t("fundSources.received"), r.received)}
-      {cell(t("fundsHero.spent"), r.spent)}
-      {showSaved ? cell(t("savingsSummary.saved"), r.saved) : null}
-      {cell(t("fundSources.left"), r.left, true)}
+      <div
+        className={cn(
+          "order-last col-span-2 grid gap-2 border-t border-hearth-moss/10 pt-2.5 md:contents",
+          showSaved ? "grid-cols-3" : "grid-cols-2",
+        )}
+      >
+        {cell(t("fundSources.received"), r.received)}
+        {cell(t("fundsHero.spent"), r.spent)}
+        {showSaved ? cell(t("savingsSummary.saved"), r.saved) : null}
+      </div>
+      <div className="min-w-0 text-right">
+        <dt className="text-[11px] text-hearth-ink/50 md:sr-only">
+          {t("fundSources.left")}
+        </dt>
+        <dd
+          className={cn(
+            "font-heading text-lg leading-tight tabular-money md:text-base",
+            r.left < 0 ? "text-destructive" : "text-hearth-ink",
+          )}
+        >
+          {money(r.left)}
+        </dd>
+      </div>
     </>
   );
 
@@ -151,8 +152,8 @@ export function RemainingHero({
           <div
             aria-hidden
             className={cn(
-              "hidden pb-2 text-xs text-hearth-ink/50 md:grid",
-              rowGrid,
+              "hidden pb-2 text-xs text-hearth-ink/50 md:grid md:gap-x-4",
+              cols,
             )}
           >
             <span>{t("fundsHero.place")}</span>
@@ -177,7 +178,7 @@ export function RemainingHero({
                     </span>
                     <div className="min-w-0 flex-1">
                       <dt className="sr-only">{t("fundsHero.place")}</dt>
-                      <dd className="truncate text-sm font-medium text-hearth-ink">
+                      <dd className="text-sm break-words font-medium text-hearth-ink">
                         {b.name || t("fundSources.unassigned")}
                       </dd>
                       {b.holder ? (
