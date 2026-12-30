@@ -113,7 +113,7 @@ export const fundsHi: FundsDictionary = {
     spent: "खर्च",
     leftOf: "{amount} बाकी",
     ofReceived: "{amount} में से",
-    drawerDescription: "इस महीने आपके {label} कहाँ रखे हैं।",
+    drawerDescription: "इस महीने का पैसा कहाँ रखा है।",
     setup: "यह पैसा कहाँ रखा है, यह देखने के लिए बैंक या नकद जैसी जगहें जोड़ें।",
   },
 };

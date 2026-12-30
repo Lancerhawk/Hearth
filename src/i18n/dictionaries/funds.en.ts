@@ -114,7 +114,7 @@ export const fundsEn = {
     spent: "Spent",
     leftOf: "{amount} left",
     ofReceived: "of {amount}",
-    drawerDescription: "Where your {label} is kept this month.",
+    drawerDescription: "Where this month's money is kept.",
     setup: "Add places like a bank or cash to see where this money is kept.",
   },
 };
