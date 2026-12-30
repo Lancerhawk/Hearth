@@ -197,7 +197,7 @@ export async function DashboardBody({
         balances={sourceBalances}
         currency={currency}
         locale={locale}
-        fundsHref={`${base}/income?year=${year}&month=${month}`}
+        fundsHref={`${base}/accounts`}
       />
 
       <CounterStrip
