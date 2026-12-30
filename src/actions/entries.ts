@@ -14,6 +14,7 @@ import { getLocale } from "@/i18n/get-locale";
 import { createNotification } from "@/lib/notifications/create";
 import { calculateBudgetSummary } from "@/lib/budget/calculations";
 import { isCarryover } from "@/lib/budget/carryover-key";
+import { tryGuardedWrite } from "@/lib/funds/guard";
 import { resolveIncomeSource } from "@/lib/funds/resolve-source";
 import { getServerT } from "@/lib/funds/server-i18n";
 import { saveOutflow } from "@/lib/funds/save-outflow";
@@ -27,8 +28,11 @@ export type EntryActionState = {
 };
 
 function parseDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const d = new Date(`${value}T12:00:00`);
-  return Number.isNaN(d.getTime()) ? null : d;
+  if (Number.isNaN(d.getTime())) return null;
+  const year = d.getFullYear();
+  return year < 2000 || year > 2100 ? null : d;
 }
 
 function monthLabel(year: number, month: number, locale: Locale) {
@@ -204,6 +208,10 @@ export async function addIncomeAction(
   if ("error" in source) {
     const { t: tr } = await getServerT();
     return { error: tr(source.error) };
+  }
+  if (isCarryover(parsed.data.note)) {
+    const { t: tr } = await getServerT();
+    return { error: tr("spendLimits.invalidNote") };
   }
   await prisma.incomeEntry.create({
     data: {
@@ -430,17 +438,23 @@ export async function updateEntryAction(
       existing.fundSourceId,
     );
     if ("error" in source) return { error: tr(source.error) };
-    await prisma.incomeEntry.update({
-      where: { id },
-      data: {
-        fundSourceId: source.id,
-        title: parsed.data.title,
-        amount: parsed.data.amount,
-        earnedOn: onDate,
-        note: parsed.data.note || null,
-        budgetId: budget.id,
-      },
-    });
+    if (isCarryover(parsed.data.note)) {
+      return { error: tr("spendLimits.invalidNote") };
+    }
+    const res = await tryGuardedWrite(workspace, "income", ({ db }) =>
+      db.incomeEntry.update({
+        where: { id },
+        data: {
+          fundSourceId: source.id,
+          title: parsed.data.title,
+          amount: parsed.data.amount,
+          earnedOn: onDate,
+          note: parsed.data.note || null,
+          budgetId: budget.id,
+        },
+      }),
+    );
+    if (!res.ok) return { error: res.error };
   } else if (type === "savings") {
     const limitError = await saveOutflow({
       workspace,
@@ -500,7 +514,10 @@ export async function deleteEntryAction(
       const { t: tr } = await getServerT();
       return { error: tr("fundSources.carryoverLocked") };
     }
-    await prisma.incomeEntry.delete({ where: { id } });
+    const res = await tryGuardedWrite(workspace, "income", ({ db }) =>
+      db.incomeEntry.delete({ where: { id } }),
+    );
+    if (!res.ok) return { error: res.error };
   }
   if (type === "savings") await prisma.savingsEntry.delete({ where: { id } });
   if (type === "charge") await prisma.chargeEntry.delete({ where: { id } });
