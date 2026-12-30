@@ -76,7 +76,10 @@ export default async function SavingsPage({
     if (row.flow === "WITHDRAWAL") {
       return `${tr("savingsFlow.tagWITHDRAWAL")} · ${where} → ${other}`;
     }
-    return `${other} → ${where}`;
+    const same =
+      row.allocations.length === 1 &&
+      row.allocations[0].fundSourceId === row.savedInId;
+    return same ? where : `${other} → ${where}`;
   };
   const savingsTotal = await loadSavingsTotal(workspace.id, year, month);
   const action = addSavingsAction.bind(null, workspaceSlug, year, month);
@@ -125,7 +128,14 @@ export default async function SavingsPage({
               id: row.id,
               title: row.title,
               meta: `${toIsoDate(row.savedOn)}${isUpcomingDate(row.savedOn) ? ` · ${upcomingTag}` : ""} · ${route(row)} · added by ${actorLabel(row.createdBy)}`,
-              amount: `${row.flow === "WITHDRAWAL" ? "−" : "+"}${formatCurrency(row.amount, workspace.currency, locale)}`,
+              amount:
+                row.flow === "WITHDRAWAL" ? (
+                  <span className="text-hearth-ink/70">
+                    −{formatCurrency(row.amount, workspace.currency, locale)}
+                  </span>
+                ) : (
+                  `+${formatCurrency(row.amount, workspace.currency, locale)}`
+                ),
               action: (
                 <EntryRowActions
                   type="savings"
