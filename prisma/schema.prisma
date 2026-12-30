@@ -27,10 +27,11 @@ model User {
   sentInvites   WorkspaceInvite[]     @relation("InviteSender")
   notifications Notification[]
 
-  incomesCreated  IncomeEntry[]  @relation("IncomeCreatedBy")
-  expensesCreated ExpenseEntry[] @relation("ExpenseCreatedBy")
-  savingsCreated  SavingsEntry[] @relation("SavingsCreatedBy")
-  chargesCreated  ChargeEntry[]  @relation("ChargeCreatedBy")
+  incomesCreated   IncomeEntry[]     @relation("IncomeCreatedBy")
+  expensesCreated  ExpenseEntry[]    @relation("ExpenseCreatedBy")
+  savingsCreated   SavingsEntry[]    @relation("SavingsCreatedBy")
+  chargesCreated   ChargeEntry[]     @relation("ChargeCreatedBy")
+  transfersCreated AccountTransfer[] @relation("TransferCreatedBy")
 }
 
 model Account {
@@ -168,12 +169,13 @@ model MonthlyBudget {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace     Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   incomes       IncomeEntry[]
   expenses      ExpenseEntry[]
   savings       SavingsEntry[]
   charges       ChargeEntry[]
   billInstances BillInstance[]
+  transfers     AccountTransfer[]
 
   @@unique([workspaceId, year, month])
 }
@@ -185,6 +187,32 @@ enum FundSourceKind {
   BANK
   WALLET
   OTHER
+  FIXED_DEPOSIT
+  RECURRING_DEPOSIT
+  STOCKS
+  MUTUAL_FUND
+  PROVIDENT_FUND
+  GOLD
+}
+
+/// How saved money is held inside an account.
+enum SavingsType {
+  REGULAR
+  FIXED_DEPOSIT
+  RECURRING_DEPOSIT
+  STOCKS
+  MUTUAL_FUND
+  PROVIDENT_FUND
+  GOLD
+  OTHER
+}
+
+/// DEPOSIT moves funds into savings, WITHDRAWAL moves them back,
+/// OPENING records savings held before tracking started.
+enum SavingsFlow {
+  DEPOSIT
+  WITHDRAWAL
+  OPENING
 }
 
 model FundSource {
@@ -194,13 +222,18 @@ model FundSource {
   /// Optional person who holds this money.
   holder      String?
   isArchived  Boolean        @default(false)
+  /// Savings-only accounts are hidden from everyday income and spending.
+  savingsOnly Boolean        @default(false)
   workspaceId String
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
-  workspace   Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  incomes     IncomeEntry[]
-  allocations FundAllocation[]
+  workspace    Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  incomes      IncomeEntry[]
+  allocations  FundAllocation[]
+  savings      SavingsEntry[]    @relation("SavedIn")
+  transfersOut AccountTransfer[] @relation("TransferFrom")
+  transfersIn  AccountTransfer[] @relation("TransferTo")
 
   @@unique([workspaceId, name])
 }
@@ -267,18 +300,24 @@ model ExpenseEntry {
 }
 
 model SavingsEntry {
-  id          String   @id @default(cuid())
+  id          String      @id @default(cuid())
   title       String
-  amount      Decimal  @db.Decimal(12, 2)
-  savedOn     DateTime @default(now())
+  amount      Decimal     @db.Decimal(12, 2)
+  savedOn     DateTime    @default(now())
+  savedInId   String?
+  savingsType SavingsType @default(REGULAR)
+  flow        SavingsFlow @default(DEPOSIT)
   note        String?
   budgetId    String
   createdById String
-  createdAt   DateTime @default(now())
+  createdAt   DateTime    @default(now())
 
   budget      MonthlyBudget    @relation(fields: [budgetId], references: [id], onDelete: Cascade)
   createdBy   User             @relation("SavingsCreatedBy", fields: [createdById], references: [id])
+  savedIn     FundSource?      @relation("SavedIn", fields: [savedInId], references: [id], onDelete: SetNull)
   allocations FundAllocation[]
+
+  @@index([savedInId])
 }
 
 model ChargeEntry {
@@ -368,4 +407,26 @@ model Notification {
 
   @@unique([userId, sourceKey])
   @@index([userId, readAt])
+}
+
+/// Moves available money between two accounts. Null side = unassigned.
+model AccountTransfer {
+  id          String   @id @default(cuid())
+  amount      Decimal  @db.Decimal(12, 2)
+  movedOn     DateTime @default(now())
+  note        String?
+  fromId      String?
+  toId        String?
+  budgetId    String
+  createdById String
+  createdAt   DateTime @default(now())
+
+  from      FundSource?   @relation("TransferFrom", fields: [fromId], references: [id], onDelete: SetNull)
+  to        FundSource?   @relation("TransferTo", fields: [toId], references: [id], onDelete: SetNull)
+  budget    MonthlyBudget @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+  createdBy User          @relation("TransferCreatedBy", fields: [createdById], references: [id])
+
+  @@index([budgetId])
+  @@index([fromId])
+  @@index([toId])
 }
