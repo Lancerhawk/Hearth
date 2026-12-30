@@ -9,7 +9,7 @@ import { MoneyList } from "@/components/design/money-list";
 import { PageHeader } from "@/components/design/page-header";
 import { EntryForm } from "@/components/entries/entry-form";
 import { EntryRowActions } from "@/components/entries/entry-row-actions";
-import { FundSourcesPanel } from "@/components/funds/fund-sources-panel";
+import { AccountBalances } from "@/components/funds/account-balances";
 import { FundsProvider } from "@/components/funds/funds-provider";
 import { isCarryover } from "@/lib/budget/carryover-key";
 import { loadFundsContext, loadSourceBalances } from "@/lib/funds/sources";
@@ -77,11 +77,11 @@ export default async function IncomePage({
           }
         />
 
-        <FundSourcesPanel
-          workspaceSlug={workspaceSlug}
-          sources={funds.sources}
+        <AccountBalances
           balances={balances}
           currency={workspace.currency}
+          locale={locale}
+          href={`/app/${workspaceSlug}/accounts`}
         />
 
         <EntryForm
