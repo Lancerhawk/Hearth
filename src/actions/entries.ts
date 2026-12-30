@@ -16,6 +16,7 @@ import { calculateBudgetSummary } from "@/lib/budget/calculations";
 import { isCarryover } from "@/lib/budget/carryover-key";
 import { resolveIncomeSource } from "@/lib/funds/resolve-source";
 import { getServerT } from "@/lib/funds/server-i18n";
+import { saveOutflow } from "@/lib/funds/save-outflow";
 import { prisma } from "@/lib/prisma";
 import { moneyEntrySchema } from "@/lib/validators/entries";
 
@@ -256,16 +257,16 @@ export async function addSavingsAction(
     period.year,
     period.month,
   );
-  await prisma.savingsEntry.create({
-    data: {
-      title: parsed.data.title,
-      amount: parsed.data.amount,
-      savedOn,
-      note: parsed.data.note || null,
-      budgetId: budget.id,
-      createdById: user.id,
-    },
+  const limitError = await saveOutflow({
+    workspace,
+    kind: "savings",
+    budgetId: budget.id,
+    date: savedOn,
+    data: parsed.data,
+    formData,
+    target: { createdById: user.id },
   });
+  if (limitError) return { error: limitError };
   await maybeBudgetLow(workspace.id, workspaceSlug, budget.id);
   revalidateMoneyPaths(workspaceSlug, "savings");
   return {
@@ -444,16 +445,16 @@ export async function updateEntryAction(
       },
     });
   } else if (type === "savings") {
-    await prisma.savingsEntry.update({
-      where: { id },
-      data: {
-        title: parsed.data.title,
-        amount: parsed.data.amount,
-        savedOn: onDate,
-        note: parsed.data.note || null,
-        budgetId: budget.id,
-      },
+    const limitError = await saveOutflow({
+      workspace,
+      kind: "savings",
+      budgetId: budget.id,
+      date: onDate,
+      data: parsed.data,
+      formData,
+      target: { id },
     });
+    if (limitError) return { error: limitError };
   } else {
     await prisma.chargeEntry.update({
       where: { id },
