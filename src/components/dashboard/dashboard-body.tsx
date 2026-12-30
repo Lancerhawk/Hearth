@@ -184,6 +184,8 @@ export async function DashboardBody({
     sourceBalances,
     budget.incomes,
     [...budget.expenses, ...budget.charges, ...budget.billInstances],
+    budget.savings,
+    savingsTotal.rows,
   );
 
   return (

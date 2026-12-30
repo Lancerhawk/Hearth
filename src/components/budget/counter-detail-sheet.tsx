@@ -73,7 +73,9 @@ export function CounterDetailSheet({
     ? t(
         breakdown.key === "funds" && breakdown.groups
           ? "fundsHero.drawerDescription"
-          : DESC_KEYS[breakdown.key],
+          : breakdown.key === "savings" && breakdown.groups?.[0]?.source
+            ? "savingsFlow.drawerDescription"
+            : DESC_KEYS[breakdown.key],
         {
           label:
             breakdown.key === "funds" ? fundsLabel.toLowerCase() : fundsLabel,
@@ -234,7 +236,7 @@ function BreakdownGroup({
           <span className="block truncate text-sm font-medium text-hearth-ink">
             {label}
           </span>
-          {group.source ? (
+          {group.source?.left !== undefined ? (
             <span className="block text-xs text-hearth-ink/55 tabular-money">
               {t("fundsHero.leftOf", { amount: money(group.source.left) })}
             </span>
@@ -260,13 +262,26 @@ function BreakdownRow({
   row: CounterBreakdownRow;
   money: (value: number) => string;
 }) {
+  const { t } = useLocale();
+  const kind = row.savingsType
+    ? [
+        t(`savingsTypes.${row.savingsType}`),
+        row.flow && row.flow !== "DEPOSIT"
+          ? t(`savingsFlow.tag${row.flow}`)
+          : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : row.flow === "WITHDRAWAL"
+      ? t("savingsFlow.fromSavings")
+      : row.kind.toLowerCase();
   return (
     <li className="flex justify-between gap-3 text-sm">
       <span className="min-w-0 break-words">
         <span className="font-medium text-hearth-ink">{row.title}</span>
         <span className="text-hearth-ink/50">
           {" "}
-          · {row.kind.toLowerCase()}
+          · {kind}
           {row.date ? ` · ${row.date}` : ""}
           {row.meta ? ` · ${row.meta}` : ""}
         </span>
@@ -277,7 +292,7 @@ function BreakdownRow({
           row.sign > 0 ? "text-hearth-ember" : "text-hearth-ink",
         )}
       >
-        {row.sign > 0 ? "+" : ""}
+        {row.sign > 0 ? "+" : row.savingsType ? "−" : ""}
         {money(row.amount)}
       </span>
     </li>
