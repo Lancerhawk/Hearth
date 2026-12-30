@@ -106,4 +106,14 @@ export const fundsHi: FundsDictionary = {
     notFound: "वह बिल नहीं मिला।",
     editAmount: "इस महीने की रकम बदलें",
   },
+  fundsHero: {
+    legend: "पट्टी में खर्च हरे और बचत सुनहरे रंग में है।",
+    byPlace: "जगह के अनुसार",
+    place: "जगह",
+    spent: "खर्च",
+    leftOf: "{amount} बाकी",
+    ofReceived: "{amount} में से",
+    drawerDescription: "इस महीने का पैसा कहाँ रखा है।",
+    setup: "यह पैसा कहाँ रखा है, यह देखने के लिए बैंक या नकद जैसी जगहें जोड़ें।",
+  },
 };

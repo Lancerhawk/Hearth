@@ -119,9 +119,9 @@ export function SplitField({
     .filter((o) => have(o) - usedBy(o) > 0)
     .sort((a, b) => have(b) - usedBy(b) - (have(a) - usedBy(a)));
 
-  const applyRows = (next: Allocation[]) => {
+  const applyRows = (next: Allocation[], target = total) => {
     if (next.length === 0) return;
-    if (next.length === 1 && allocationCents(next) === total) {
+    if (next.length === 1 && allocationCents(next) === target) {
       setPicked(next[0].source);
       setRows(null);
       return;
@@ -328,7 +328,10 @@ export function SplitField({
             disabled={disabled}
             onClick={() => {
               onAmountChange(fromCents(totalAvailable));
-              applyRows(coverShortfall(totalAvailable, allocations, available));
+              applyRows(
+                coverShortfall(totalAvailable, allocations, available),
+                totalAvailable,
+              );
             }}
           >
             {t("split.useMax")}

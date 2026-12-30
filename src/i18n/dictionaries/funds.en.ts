@@ -107,5 +107,15 @@ export const fundsEn = {
     notFound: "That bill could not be found.",
     editAmount: "Edit this month's amount",
   },
+  fundsHero: {
+    legend: "The bar shows spending in green and savings in amber.",
+    byPlace: "By place",
+    place: "Place",
+    spent: "Spent",
+    leftOf: "{amount} left",
+    ofReceived: "of {amount}",
+    drawerDescription: "Where this month's money is kept.",
+    setup: "Add places like a bank or cash to see where this money is kept.",
+  },
 };
 export type FundsDictionary = typeof fundsEn;

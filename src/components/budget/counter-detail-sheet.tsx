@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
+import { SourceIcon } from "@/components/funds/source-ui";
 import { useLocale } from "@/components/i18n/locale-provider";
 import {
   Sheet,
@@ -69,10 +70,15 @@ export function CounterDetailSheet({
         : t(TITLE_KEYS[breakdown.key])
     : "";
   const description = breakdown
-    ? t(DESC_KEYS[breakdown.key], {
-        label:
-          breakdown.key === "funds" ? fundsLabel.toLowerCase() : fundsLabel,
-      })
+    ? t(
+        breakdown.key === "funds" && breakdown.groups
+          ? "fundsHero.drawerDescription"
+          : DESC_KEYS[breakdown.key],
+        {
+          label:
+            breakdown.key === "funds" ? fundsLabel.toLowerCase() : fundsLabel,
+        },
+      )
     : "";
 
   return (
@@ -132,6 +138,29 @@ export function CounterDetailSheet({
                       {money(breakdown.formula.remaining)}
                     </span>
                   </li>
+                  {breakdown.sources?.length ? (
+                    <li className="space-y-3 pt-4">
+                      <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-hearth-moss">
+                        {t("fundsHero.byPlace")}
+                      </p>
+                      <ul className="space-y-3">
+                        {breakdown.sources.map((s) => (
+                          <li key={s.id} className="flex items-center gap-2">
+                            <SourceIcon
+                              kind={s.kind}
+                              className="text-hearth-moss"
+                            />
+                            <span className="min-w-0 flex-1 break-words text-hearth-ink/75">
+                              {s.name || t("fundSources.unassigned")}
+                            </span>
+                            <span className="font-heading tabular-money text-hearth-ink">
+                              {money(s.left)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  ) : null}
                 </ul>
               ) : breakdown.rows.length === 0 ? (
                 <p className="text-sm text-hearth-ink/55">
@@ -178,8 +207,8 @@ function BreakdownGroup({
   defaultOpen: boolean;
   money: (value: number) => string;
 }) {
-  const { locale } = useLocale();
-  let label = group.label;
+  const { locale, t } = useLocale();
+  let label = group.label || t("fundSources.unassigned");
   if (group.period) {
     const [y, m] = group.period.split("-").map(Number);
     label = new Date(y, m - 1, 1).toLocaleString(intlLocale(locale), {
@@ -198,8 +227,18 @@ function BreakdownGroup({
           aria-hidden
           className="size-4 shrink-0 -rotate-90 text-hearth-ink/45 transition-transform group-open:rotate-0"
         />
-        <span className="min-w-0 flex-1 truncate text-sm font-medium text-hearth-ink">
-          {label}
+        {group.source ? (
+          <SourceIcon kind={group.source.kind} className="text-hearth-moss" />
+        ) : null}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium text-hearth-ink">
+            {label}
+          </span>
+          {group.source ? (
+            <span className="block text-xs text-hearth-ink/55 tabular-money">
+              {t("fundsHero.leftOf", { amount: money(group.source.left) })}
+            </span>
+          ) : null}
         </span>
         <span className="shrink-0 font-heading text-base tabular-money text-hearth-ink">
           {money(group.total)}

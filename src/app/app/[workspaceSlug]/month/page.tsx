@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/design/page-header";
 import { RouteLoadingSkeleton } from "@/components/design/route-loading";
 import { MonthBody } from "@/components/month/month-body";
 import { requireMembership } from "@/lib/budget/access";
+import { withSourceBreakdown } from "@/lib/funds/source-breakdown";
 import { buildCounterBreakdowns } from "@/lib/budget/counter-breakdowns";
 import { loadMonthSummary } from "@/lib/budget/load-month";
 import { mapCounterBreakdownInput } from "@/lib/budget/map-counter-input";
@@ -50,6 +51,7 @@ export default async function MonthPage({
   const {
     summary,
     savingsTotal,
+    sourceBalances,
     incomes,
     expenses,
     charges,
@@ -57,17 +59,22 @@ export default async function MonthPage({
     billInstances,
   } = monthData;
   const inLabel = moneyInLabel(workspace.kind);
-  const breakdowns = buildCounterBreakdowns(
-    mapCounterBreakdownInput({
-      moneyInLabel: inLabel,
-      asOf: summaryAsOf(year, month),
-      incomes,
-      expenses,
-      charges,
-      savings,
-      billInstances,
-      savingsHistory: savingsTotal.rows,
-    }),
+  const breakdowns = withSourceBreakdown(
+    buildCounterBreakdowns(
+      mapCounterBreakdownInput({
+        moneyInLabel: inLabel,
+        asOf: summaryAsOf(year, month),
+        incomes,
+        expenses,
+        charges,
+        savings,
+        billInstances,
+        savingsHistory: savingsTotal.rows,
+      }),
+    ),
+    sourceBalances,
+    incomes,
+    [...expenses, ...charges, ...billInstances],
   );
 
   const base = `/app/${workspaceSlug}/month`;

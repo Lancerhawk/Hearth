@@ -1,5 +1,7 @@
 import { toDateKey } from "@/lib/budget/calculations";
+import type { SourceBalance } from "@/lib/funds/balances";
 import { toNumber, type MoneyInput } from "@/lib/money";
+import type { FundSourceKind } from "@/types/prisma";
 
 export type CounterKey =
   | "funds"
@@ -39,6 +41,8 @@ export type CounterBreakdown = {
   };
   /** Rows bucketed under headings (fund source, month, …). */
   groups?: CounterBreakdownGroup[];
+  /** Per-source balances shown under the remaining formula. */
+  sources?: SourceBalance[];
 };
 
 export type CounterBreakdownGroup = {
@@ -47,6 +51,8 @@ export type CounterBreakdownGroup = {
   label: string;
   /** "YYYY-MM" for month groups, formatted on the client. */
   period?: string;
+  /** Set when the group is a fund source. */
+  source?: { kind: FundSourceKind | null; left: number };
   total: number;
   rows: CounterBreakdownRow[];
 };
