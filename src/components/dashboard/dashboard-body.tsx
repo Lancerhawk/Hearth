@@ -119,7 +119,12 @@ export async function DashboardBody({
       .map((s) => ({
         id: s.id,
         label: s.title,
-        kind: "Savings",
+        kind:
+          s.flow === "WITHDRAWAL"
+            ? tr("savingsFlow.fromSavings")
+            : s.flow === "OPENING"
+              ? tr("savingsFlow.tagOPENING")
+              : "Savings",
         amount: toNumber(s.amount),
         at: s.createdAt,
         by: actorLabel(s.createdBy),

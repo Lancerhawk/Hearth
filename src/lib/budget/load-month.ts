@@ -377,6 +377,7 @@ export async function loadUpcomingMoney(
     prisma.savingsEntry.findMany({
       where: {
         savedOn: { gte: startOfTomorrow },
+        flow: "DEPOSIT",
         budget: { workspaceId },
       },
       orderBy: { savedOn: "asc" },

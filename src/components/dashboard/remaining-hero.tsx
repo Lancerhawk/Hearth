@@ -186,6 +186,16 @@ export function RemainingHero({
                           {b.holder}
                         </dd>
                       ) : null}
+                      {b.moved ? (
+                        <dd className="text-xs text-hearth-ink/55 tabular-money">
+                          {t(
+                            b.moved > 0
+                              ? "accounts.movedIn"
+                              : "accounts.movedOut",
+                            { amount: money(Math.abs(b.moved)) },
+                          )}
+                        </dd>
+                      ) : null}
                       <UsageBar
                         received={b.received}
                         spent={b.spent}
