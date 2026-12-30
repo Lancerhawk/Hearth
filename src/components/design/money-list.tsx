@@ -50,7 +50,7 @@ export function MoneyList({
               {item.meta}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             <span
               className={cn(
                 "font-heading text-lg tracking-tight tabular-money",
