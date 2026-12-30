@@ -62,7 +62,7 @@ export async function setBillStatusAction(
 ) {
   const { workspace } = await requireMembership(workspaceSlug);
   const instance = await prisma.billInstance.update({
-    where: { id: instanceId },
+    where: { id: instanceId, budget: { workspaceId: workspace.id } },
     data: {
       status,
       paidAt: status === "PAID" ? new Date() : null,
@@ -96,9 +96,9 @@ export async function toggleRecurringBillAction(
   billId: string,
   isActive: boolean,
 ) {
-  await requireMembership(workspaceSlug, "ADMIN");
-  await prisma.recurringBill.update({
-    where: { id: billId },
+  const { workspace } = await requireMembership(workspaceSlug, "ADMIN");
+  await prisma.recurringBill.updateMany({
+    where: { id: billId, workspaceId: workspace.id },
     data: { isActive },
   });
   revalidateMoneyPaths(workspaceSlug, "bill");
