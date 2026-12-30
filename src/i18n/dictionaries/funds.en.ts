@@ -61,5 +61,18 @@ export const fundsEn = {
     saveChanges: "Save changes",
     deleting: "Deleting…",
   },
+  spendLimits: {
+    short:
+      "Not enough money in {source}. Only {available} is available, so you're {missing} short.",
+    shortSavings:
+      "You can save at most {available} from {source}. This is {missing} more than you have.",
+    noFunds: "You don't have enough funds for this. Add funds first.",
+    incomeInUse:
+      "{missing} of this money in {source} is already spent or saved. Remove or move that spending first.",
+    mismatch: "The amounts from each place must add up to the total.",
+    invalidSplit: "Check where this money is coming from.",
+    invalidNote: "That note isn't allowed.",
+    invalidCategory: "That category could not be found.",
+  },
 };
 export type FundsDictionary = typeof fundsEn;

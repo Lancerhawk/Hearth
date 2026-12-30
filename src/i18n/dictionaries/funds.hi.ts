@@ -62,4 +62,17 @@ export const fundsHi: FundsDictionary = {
     saveChanges: "बदलाव सहेजें",
     deleting: "हटाया जा रहा है…",
   },
+  spendLimits: {
+    short:
+      "{source} में पर्याप्त पैसा नहीं है। केवल {available} उपलब्ध है, {missing} कम पड़ रहा है।",
+    shortSavings:
+      "आप {source} से अधिकतम {available} बचा सकते हैं। यह उपलब्ध राशि से {missing} ज़्यादा है।",
+    noFunds: "इसके लिए पर्याप्त पैसे नहीं हैं। पहले पैसे जोड़ें।",
+    incomeInUse:
+      "{source} के इस पैसे में से {missing} पहले ही खर्च या बचत हो चुका है। पहले उस खर्च को हटाएँ या बदलें।",
+    mismatch: "हर जगह की रकम का जोड़ कुल रकम के बराबर होना चाहिए।",
+    invalidSplit: "जाँचें कि यह पैसा कहाँ से आ रहा है।",
+    invalidNote: "यह नोट मान्य नहीं है।",
+    invalidCategory: "वह श्रेणी नहीं मिली।",
+  },
 };
